@@ -173,7 +173,7 @@ public:
                     }
                 } else ++stats.blocked;
                 // A rejected motion retires the capture without editing the draft.
-                result.added=ctl.review(ticket,result.prediction.id,item.arrived,now);
+                result.added=ctl.review(ticket,model.language(),result.prediction.id,item.arrived,now);
                 if(adapt) {
                     if(!result.added || result.adapted || estimatedStart || result.estimatedDelay)
                         session.interrupt();

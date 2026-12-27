@@ -33,15 +33,15 @@ void exercise(const W& weights) {
     assert(!band.connect(now,false) && !c.arm(now));
     assert(band.connect(now) && !c.armed());
     auto infer=[&](unsigned id,int missing=-1) {
-        auto ticket=c.beginCapture(c.band.epoch,now);
+        auto ticket=c.beginCapture(c.band.epoch,now,engine.language());
         Features f{};
         now+=500;
         bool ok=band.samples(clips[id].data(),missing,now,f);
         int prediction=ok?engine.predict(f).id:-1;
         if(missing<0) assert(prediction==int(id));
         else assert(!ok);
-        bool added=c.review(ticket,prediction,now,now+2);
-        assert(!c.review(ticket,prediction,now,now+3));
+        bool added=c.review(ticket,engine.language(),prediction,now,now+2);
+        assert(!c.review(ticket,engine.language(),prediction,now,now+3));
         now+=10;
         return added;
     };
@@ -70,9 +70,9 @@ void exercise(const W& weights) {
         c.cancel();
     }
     assert(infer(0));
-    auto token=c.beginCapture(c.band.epoch,now);
+    auto token=c.beginCapture(c.band.epoch,now,engine.language());
     assert(c.edit(U'ㅏ',c.band.epoch,now));
-    assert(!c.review(token,0,now,now));
+    assert(!c.review(token,engine.language(),0,now,now));
     assert(c.confirm(c.band.epoch,now));
     assert(c.sendNext(now));
     c.band.lost(now);
@@ -80,11 +80,11 @@ void exercise(const W& weights) {
     now+=1100;
     assert(band.connect(now) && !c.armed() && !c.sendNext(now));
     assert(c.arm(now));
-    token=c.beginCapture(c.band.epoch,now);
+    token=c.beginCapture(c.band.epoch,now,engine.language());
     assert(c.arm(now));
-    assert(!c.review(token,1,now,now));
-    token=c.beginCapture(c.band.epoch,now);
-    assert(!c.review(token,1,now,now+201));
+    assert(!c.review(token,engine.language(),1,now,now));
+    token=c.beginCapture(c.band.epoch,now,engine.language());
+    assert(!c.review(token,engine.language(),1,now,now+201));
     now+=250;
     assert(infer(13) && c.confirm(c.band.epoch,now));
     phone.fail=int(phone.reports.size())+2;

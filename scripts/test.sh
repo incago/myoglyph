@@ -33,6 +33,7 @@ grep -q '^DRAFT 학교$' .build/hangul-replay.txt
 grep -q '^DRAFT 한글!$' .build/hangul-replay.txt
 grep -q 'sent 13$' .build/hangul-replay.txt
 ./scripts/strokes.sh
+"${CXX:-c++}" "${flags[@]}" -Itools/simulator tests/cross_language.cpp -o .build/cross-language
 python=python3
 if [[ -x .venv/bin/python ]]; then python=.venv/bin/python; fi
 "$python" -m unittest discover -s tests -v

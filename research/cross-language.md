@@ -45,6 +45,27 @@ with tempfile.TemporaryDirectory(dir='.build') as tmp:
 PY
 ```
 
+## Controller replay · 2026-12-27
+
+The [regression test](../tests/test_cross_language.py) rebuilds the 230-stroke G5E fixture and sends only the 64 features of each stroke to the [C++ test](../tests/cross_language.cpp). The same 720 Korean samples are reused across the scenarios below. The test uses the shared controller with a virtual band and a memory-only HID sink. It does not feed the 720 samples through a live sensor stream.
+
+At commit `2824a16`, we deliberately submitted G5E result IDs to valid Korean capture requests. The controller accepted a bare integer. IDs 0–23 were valid in both vocabularies, so **255 of 720** attempts changed the Korean draft. This forced routing error tests an API misuse. It does not establish that the normal recognition pipeline mixed models.
+
+| Seed | G5E accepted | Misrouted edits before | Misrouted edits after | Stale edits after switching back | Edits with English selected | Unconfirmed HID reports |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 401 | 156 | 86 | 0 | 0 | 156 | 0 |
+| 402 | 154 | 86 | 0 | 0 | 154 | 0 |
+| 403 | 158 | 83 | 0 | 0 | 158 | 0 |
+| Total | 468 | 255 | 0 | 0 | 468 | 0 |
+
+The [controller](../firmware/components/input_controller/controller.hpp) now requires the model language at capture and review. An English result cannot modify a Korean capture. Switching English → Korean → English invalidates the previous request even if a new English request is active. With English explicitly selected, 468 false accepts still enter the draft. A user who confirms such a draft could transmit unintended text. The classifier and its thresholds are unchanged.
+
+A separate English control session (seed 317) recognized all 46 characters. With the host initially set to Korean, the 26 letters waited for manual confirmation of the English layout. The 20 shared digits and punctuation marks required no layout switch. The virtual sink recorded zero reports before draft confirmation and 92 reports after confirmation, one press and release per character.
+
+An additional stream test sends two synthetic `a` strokes as DataX packets. When the detector reports the start of the first stroke, the test switches to Korean and back to English in the same simulated millisecond. The first stroke is discarded before classification. The second produces one `a` in the draft and no HID output.
+
+Run `./scripts/test.sh` to build and run the test. To repeat only the controller replay after building, run `.venv/bin/python tests/test_cross_language.py`. The historical column records the original fault injection. The current test verifies the corrected behavior.
+
 ## Next test
 
-Keep language selection explicit. Replay the same samples through the input controller, switch languages during capture and verify that stale results never reach the virtual host. For human evaluation, record both scripts from the same consenting writer on separate days, reserve a session after refitting, and measure cross-language acceptance alongside correct, incorrect and rejected in-language inputs.
+For human evaluation, record both scripts from the same consenting writer on separate days, reserve a session after refitting, and measure cross-language acceptance alongside correct, incorrect and rejected in-language inputs. Keep radio output disabled during replay.

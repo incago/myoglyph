@@ -152,13 +152,16 @@ static void mixed() {
     c.setMode(Mode::Writing);
     c.host(1);
     assert(c.arm(0));
-    auto late=c.beginCapture(id,1);
+    auto late=c.beginCapture(id,1,Language::Korean);
     assert(c.event(id,size_t(Gesture::Hold),2,2));
     assert(!c.event(id,size_t(Gesture::Hold),3,3));
-    assert(!c.review(late,0,3,3) && !c.edit(U'한',id,3));
-    assert(!c.review(c.beginCapture(id,4),0,4,4));
-    assert(c.review(c.beginCapture(id,5,Language::English),25,5,5));
-    assert(!c.review(c.beginCapture(id,6,Language::English),46,6,6));
+    assert(!c.review(late,Language::Korean,0,3,3) && !c.edit(U'한',id,3));
+    assert(!c.review(c.beginCapture(id,4,Language::Korean),Language::Korean,0,4,4));
+    auto token=c.beginCapture(id,4,Language::English);
+    assert(!c.review(token,Language::Korean,0,4,4));
+    assert(!c.review(token,Language::English,0,4,4)); // Mismatch consumes this token.
+    assert(c.review(c.beginCapture(id,5,Language::English),Language::English,25,5,5));
+    assert(!c.review(c.beginCapture(id,6,Language::English),Language::English,46,6,6));
     assert(c.draft().preview().view()==U"z" && c.eraseGlyph(id,7));
     assert(c.selectLanguage(Selection::Korean,id,8));
     assert(c.edit(U'한',id,9));

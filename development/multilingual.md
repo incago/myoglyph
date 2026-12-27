@@ -31,6 +31,8 @@
 
 ## 재현
 
+[한영 교차 시험](../research/cross-language.md)은 `./scripts/test.sh`에 포함됩니다. 빌드 후 `.venv/bin/python tests/test_cross_language.py`로 해당 시험만 다시 실행할 수 있습니다. 영어 결과가 한글 요청에 전달되거나 언어를 바꾸기 전의 결과가 늦게 도착하면 기존 초안이 유지되어야 합니다. 영어 모드를 선택하고 한글을 쓴 경우에는 오인식이 초안에 남을 수 있으므로 확정 전에 확인해야 합니다.
+
 ```sh
 ./scripts/test.sh
 ./scripts/simulator.sh

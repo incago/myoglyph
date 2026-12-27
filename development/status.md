@@ -6,17 +6,24 @@
 
 **현재 경계**는 실물 밴드 수신이다. [채널 진단](../firmware/components/hardware/band_probe.c)은 CoC 개설을 시험한 뒤 연결을 닫는다. 보드의 Gesture는 매핑 편집, Writing은 기본판 입력 차단 또는 한국어판 화면 연습까지다. 밴드 인증·구독부터 실제 HID까지 이어지는 경로와 실물 측정 결과는 아직 없다.
 
-### P0·P1 호스트 검증 완료 · 수령 전 다음 작업은 P2
+### P0·P1·P2 호스트 검증 완료 · 수령 전 다음 작업 제안
 
 - **P0 완료** · [보드](../firmware/main/main.cpp)와 [웹](../simulator/bridge.cpp)이 [공통 제어기](../firmware/components/input_controller/controller.hpp)의 `nextTestKey`를 사용한다. 여섯 번째 키의 해제 리포트 전송 직후 잠그고, 취소하거나 중단된 시험을 다시 활성화하면 첫 키부터 시작한다. [기본판 회귀 시험](../firmware/tests/base.cpp)은 가상 출력으로 검증했다. 실제 iPhone의 키 해제와 LCD 표시는 대기 중이다.
 - **P1 완료** · [가상 밴드 수신과 잠금](band.md#제스처-수신과-입력-잠금)을 [InputSession](../firmware/components/input_controller/band_session.hpp)으로 연결했다. 신뢰 미확인·구독 거절·손상 프레임·큐 초과 시 새 입력이 없고 재연결 후에도 잠긴다. 이전 세션의 지연된 호출은 현재 연결을 끊거나 입력을 만들 수 없다. 실물 BLE 수신부와 무선 출력은 연결하지 않았다.
-- **P2 제안 · 한영 오입력 시험을 확장한다.** [교차 시험](../research/cross-language.md)의 합성 720건을 입력 제어기까지 재생한다. 분류기 수락과 초안 변경, 가상 키 출력을 따로 집계한다. 언어 전환 전의 늦은 결과는 폐기하고 사용자 확정과 입력기 확인 전에는 본문을 보내지 않는다.
+- **P2 완료** · [한영 교차 시험](../research/cross-language.md)에서 G5E 결과를 한글 요청에 잘못 전달했을 때 초안 변경이 255/720건에서 0건으로 줄었다. 전환 전의 늦은 결과도 0건 반영됐다. 영어 모드를 직접 선택한 조건에서는 한글 합성 신호 468건을 영어로 수락해 초안에 넣었다. 확정 전 가상 출력은 세 조건 모두 0건이다. 모델과 거부 기준은 유지했다.
+- **P3 제안** · [UCI 481](../research/uci-gestures.md) 공개 전완 제스처 연구에서 사용자 그룹을 분리해 미학습 동작 거부 기준을 검증한다. 기준을 정할 때 사용하지 않은 그룹에서 미학습 수락, 등록 동작 정답·오인식·무출력과 휴식 오수락을 함께 집계한다. 이미 전체 결과를 본 자료이므로 탐색 연구로 기록한다.
 
 **수령 후 순서**는 [기본판과 iPhone 숫자 시험](device-checks.md#sticks3와-iphone만-있을-때) → 밴드 채널 진단 → 인증·구독 구현 및 무출력 수신 확인 → 동시 연결에서 수동 활성화한 제스처 한 개 → 사용자별 재착용 필기·지연·전력 평가다. 등록이나 기존 페어링 변경을 요구하면 중단한다.
 
 ### 작업 기준과 재현
 
-- P0는 `9b274c8`로 `origin/main`에 푸시했다. P1은 이 커밋에서 시작했다. 새 대화에서는 `git log -3 --oneline`과 `git status --short -uall`, `git diff`, `git diff --cached`로 다시 확인한다.
+- P0는 `9b274c8`, P1은 `2824a16`으로 `origin/main`에 푸시했다. P2는 `2824a16`에서 시작했다. 새 대화에서는 `git log -3 --oneline`과 `git status --short -uall`, `git diff`, `git diff --cached`로 다시 확인한다.
+
+#### P2 · 2026-12-27
+
+- `./scripts/test.sh`에서 C++ 검사와 Python 71개가 통과했다. 빌드 후 `.venv/bin/python tests/test_cross_language.py`로 [교차 회귀 시험](../tests/cross_language.cpp)을 반복한다. 영어 학습 230건과 분리한 46건은 모두 정답이었다. 영문자 26개는 영어 배열 확인까지 대기했고 공통 숫자·기호 20개는 전환 없이 확정 후 전달됐다. 가상 리포트는 확정 전 0건, 확정 후 92건이다.
+- 별도 DataX 합성 두 획 중 첫 획 도중 영어 → 한글 → 영어로 전환했다. 첫 획은 분류 전에 폐기됐고 두 번째 획만 `a`로 초안에 추가됐다. 교차 시험은 AddressSanitizer·UndefinedBehaviorSanitizer에서도 통과했다.
+- `./scripts/idf.sh build`와 `./scripts/firmware.sh ko`로 기본판·한국어판을 빌드했다. `./scripts/integration.sh --prepared`, `./scripts/simulator.sh`, `node simulator/core-test.cjs`와 `node simulator/browser-test.cjs`가 통과했다. 전체 `./scripts/verify.sh`는 실행하지 않았다. 실물은 [검증표](device-checks.md)에 따라 재착용 후 양방향 교차 수락과 실제 호스트 입력기 전환을 확인한다.
 
 #### P1 · 2026-12-27
 

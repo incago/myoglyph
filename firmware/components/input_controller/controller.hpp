@@ -126,19 +126,21 @@ public:
     // Bind one asynchronous result to the active draft and arm interval.
     // A prediction can only edit a draft. Emission requires a separate confirm.
     struct Capture { uint32_t token,epoch,at; };
-    Capture beginCapture(uint32_t epoch,uint32_t now,input::Language source=input::Language::Korean) {
+    Capture beginCapture(uint32_t epoch,uint32_t now,input::Language source) {
         invalidateCapture();
         captureLanguage=source;
-        capturing=writing(epoch,now) && !pending() && editor.language()==source;
+        capturing=writing(epoch,now) && !pending() && input::supported(source) && editor.language()==source;
         return {recognition,epoch,now};
     }
     bool currentCapture(Capture request) const {
         return capturing && request.token==recognition && request.epoch==band.epoch &&
                captureLanguage==editor.language();
     }
-    bool review(Capture request,int id,uint32_t finished,uint32_t now) {
+    bool review(Capture request,input::Language modelLanguage,int id,uint32_t finished,uint32_t now) {
         if(!currentCapture(request)) return false;
         invalidateCapture();
+        // Class IDs overlap. Never interpret a result in another vocabulary.
+        if(modelLanguage!=captureLanguage) return false;
         const auto labels=input::alphabet(captureLanguage);
         if(id<0 || size_t(id)>=labels.size() || now-finished>200 || finished-request.at>2000) return false;
         return edit(labels[id],request.epoch,now);
