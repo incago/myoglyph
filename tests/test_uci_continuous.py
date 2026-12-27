@@ -22,6 +22,13 @@ class Continuous(unittest.TestCase):
         self.assertEqual(report['holdout']['vote']['known'], 120)
         self.assertEqual(report['holdout']['vote']['unseen_runs'], 30)
         self.assertEqual(report['holdout']['vote']['unseen_fired'], 0)
+        traced = evaluate(sessions, latency=True)
+        self.assertEqual(traced.pop('comparison')['changes']['both'], 30)
+        self.assertEqual(traced['holdout']['evidence']['unseen_fired'], 0)
+        for key in ('all', 'holdout', 'users_by_clean_count'):
+            for mode in ('evidence', 'weighted', 'startup'):
+                del traced[key][mode]
+        self.assertEqual(report, traced)
 
     def test_causal_clock_and_gaps(self):
         t = np.arange(1101)

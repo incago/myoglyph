@@ -8,7 +8,8 @@ namespace bridge {
 // Call reset() on lock, disconnect or source change. No output sink is attached.
 class ContinuousGesture {
 public:
-    enum class Transition { RequireRest, AllowChange, Vote };
+    enum class Transition { RequireRest, AllowChange, Vote, EvidenceVote };
+    enum class Strength { Weak, Normal, Strong };
     static constexpr uint8_t rejected=0, rest=1;
     static constexpr uint32_t hopMs=100;
 
@@ -22,12 +23,20 @@ public:
 
     // 0 means no evidence, 1 is positively identified rest, 2+ are commands.
     // A discontinuity cannot release a held gesture or complete a candidate.
-    uint8_t push(uint32_t endMs,uint8_t label) {
+    bool hasRest() const { return ready; }
+    uint8_t heldLabel() const { return held; }
+
+    uint8_t push(uint32_t endMs,uint8_t label,Strength strength=Strength::Normal) {
         if(started && endMs-last!=hopMs) reset();
         started=true;
         last=endMs;
-        if(mode_==Transition::Vote) {
+        const bool evidence=mode_==Transition::EvidenceVote;
+        const bool weak=strength==Strength::Weak;
+        // Weaker rest evidence is only useful on startup, never for rearming.
+        if(weak && (!evidence || (label==rest && ready))) label=rejected;
+        if(mode_==Transition::Vote || evidence) {
             history[index]=label;
+            strong[index]=strength==Strength::Strong?label:rejected;
             index=(index+1)%history.size();
         }
         if(candidate!=label || label==rejected) {
@@ -40,10 +49,11 @@ public:
             if(run==3) { ready=true; held=0; clearVotes(); }
             return 0;
         }
-        if(!ready || held==label) return 0;
+        if(!ready || held==label || weak) return 0;
         if(held && mode_==Transition::RequireRest) return 0;
-        if(mode_==Transition::Vote) {
+        if(mode_==Transition::Vote || evidence) {
             if(std::count(history.begin(),history.end(),label)<8) return 0;
+            if(evidence && std::count(strong.begin(),strong.end(),label)<3) return 0;
             clearVotes();
         } else if(run<(held?3:2)) return 0;
         held=label;
@@ -51,9 +61,9 @@ public:
     }
 private:
     Transition mode_;
-    std::array<uint8_t,12> history{};
+    std::array<uint8_t,12> history{},strong{};
     unsigned index=0;
-    void clearVotes() { history.fill(0); index=0; }
+    void clearVotes() { history.fill(0); strong.fill(0); index=0; }
     uint32_t last=0;
     uint8_t held=0,candidate=0,run=0;
     bool started=false,ready=false;

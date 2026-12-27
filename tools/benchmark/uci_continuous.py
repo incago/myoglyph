@@ -8,11 +8,13 @@ import subprocess
 import numpy as np
 
 from .uci_gestures import read_archive, windows
+from .uci_latency import Comparison, evidence
 from .uci_rejection import GOALS, calibrate, nearest, rank, templates, trials
 
 GATE = Path(__file__).resolve().parents[2]/'.build/gesture-gate'
 WINDOW_MS, HOP_MS = 500, 100
 MODES = ('raw', 'rest', 'change', 'vote')
+EXPERIMENTS = ('startup', 'weighted', 'evidence')
 
 
 def sliding(t, channels):
@@ -32,22 +34,37 @@ def sliding(t, channels):
     return ends, features, valid
 
 
-def classify(features, valid, training, hidden, policy):
+def classify(features, valid, training, hidden, policy, *, latency=False):
     labels, _, centers = templates(*training, hidden)
-    best, value = rank(nearest(features, centers, labels, policy.metric), policy.exponent)
+    distances = nearest(features, centers, labels, policy.metric)
+    best, value = rank(distances, policy.exponent)
     # Only a confident rest can release the latch. Rejected windows have code 0.
-    return np.where(valid, np.where(value <= policy.threshold, best, 0), -1)
+    pred = np.where(valid, np.where(value <= policy.threshold, best, 0), -1)
+    if latency:
+        return pred, evidence(pred, distances, value, policy.threshold)
+    return pred
 
 
-def replay(ends, predictions):
-    # One process per session. Only prediction times and class codes cross this boundary.
-    request = ''.join(f'{t} {p}\n' for t, p in zip(ends, predictions, strict=True))
-    output = subprocess.check_output([GATE], input=request, text=True)
+def replay(ends, predictions, support=None):
+    # One process per session. No ground truth crosses this boundary.
+    args = [GATE]
+    columns = [ends, predictions]
+    if support is not None:
+        args.append('--trace')
+        columns.extend(support)
+    request = ''.join(' '.join(map(str, row))+'\n' for row in zip(*columns, strict=True))
+    output = subprocess.check_output(args, input=request, text=True)
     gates = np.array([line.split() for line in output.splitlines()], dtype=int)
-    if gates.shape != (len(ends), 3) or ((gates != 0) & (gates != predictions[:, None])).any():
+    emitted = gates[:, :-2] if support is not None else gates
+    if gates.shape != (len(ends), 8 if support is not None else 3) or (
+            (emitted != 0) & ((emitted != predictions[:, None]) | (emitted < 2))).any():
         raise ValueError('invalid gate response')
-    return dict(raw=np.where(predictions > 1, predictions, 0),
-                rest=gates[:, 0], change=gates[:, 1], vote=gates[:, 2])
+    events = dict(raw=np.where(predictions > 1, predictions, 0),
+                  rest=gates[:, 0], change=gates[:, 1], vote=gates[:, 2])
+    if support is not None:
+        events.update(zip(EXPERIMENTS, emitted[:, 3:].T, strict=True))
+        return events, dict(vote=gates[:, -2], evidence=gates[:, -1])
+    return events
 
 
 def score_runs(t, labels, ends, events, hidden):
@@ -108,13 +125,15 @@ def summarize(totals, delays):
                 p95_ms=int(np.quantile(delays, .95, method='higher')) if delays else None)
 
 
-def evaluate(sessions, goal=70):
+def evaluate(sessions, goal=70, *, latency=False):
     # Reproduce P3 calibration separately for each held group. No new threshold search.
     records = {key: windows(a, WINDOW_MS) for key, a in sessions.items()}
     static = trials(records)
     users = np.unique(static.user)
-    totals = {(group, mode): (Counter(), []) for group in ('all', 'holdout') for mode in MODES}
-    clean_histogram = {mode: Counter() for mode in MODES}
+    modes = MODES + EXPERIMENTS if latency else MODES
+    comparison = Comparison() if latency else None
+    totals = {(group, mode): (Counter(), []) for group in ('all', 'holdout') for mode in modes}
+    clean_histogram = {mode: Counter() for mode in modes}
     decisions = []
     invalid = steps = 0
     for i in range(6):
@@ -128,8 +147,14 @@ def evaluate(sessions, goal=70):
             steps += len(ends)
             invalid += int((~valid).sum())
             for hidden in (None, 2, 3, 4, 5, 6):
-                pred = classify(x, valid, records[u, 1], hidden, policy)
-                for mode, events in replay(ends, pred).items():
+                if latency:
+                    pred, support = classify(x, valid, records[u, 1], hidden, policy, latency=True)
+                    results, states = replay(ends, pred, support)
+                    if hidden is None:
+                        comparison.add(t, data[:, -1], ends, pred, results, states)
+                else:
+                    results = replay(ends, classify(x, valid, records[u, 1], hidden, policy))
+                for mode, events in results.items():
                     counts, delays = score_runs(t, data[:, -1], ends, events, hidden)
                     if hidden is None:
                         clean_histogram[mode][counts['clean']] += 1
@@ -139,7 +164,9 @@ def evaluate(sessions, goal=70):
     report = dict(window_ms=WINDOW_MS, hop_ms=HOP_MS, calibration_goal=goal, steps=steps, invalid=invalid,
                   policies=decisions, users_by_clean_count=clean_histogram)
     for group in ('all', 'holdout'):
-        report[group] = {mode: summarize(*totals[group, mode]) for mode in MODES}
+        report[group] = {mode: summarize(*totals[group, mode]) for mode in modes}
+    if latency:
+        report['comparison'] = comparison.report(report['all'])
     return report
 
 
@@ -147,10 +174,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
     parser.add_argument('--goal', type=int, choices=GOALS, default=70, help='P3 calibration target')
+    parser.add_argument('--latency', action='store_true', help='compare P4 and P5 on identical runs')
     args = parser.parse_args()
     if not GATE.is_file():
         parser.error('run ./scripts/test.sh first to build the C++ gate')
-    print(json.dumps(evaluate(read_archive(args.archive), args.goal), indent=2, allow_nan=False))
+    report = evaluate(read_archive(args.archive), args.goal, latency=args.latency)
+    print(json.dumps(report, indent=2, allow_nan=False))
 
 
 if __name__ == '__main__':

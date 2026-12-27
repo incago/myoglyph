@@ -51,9 +51,49 @@ static void voting() {
     quiet({4,4,4,4,4,4,4,4,4,1,1,1,4,4,4,4,4,4,4});
     assert(next(4)==4);
 }
+static void evidenceVoting() {
+    Gate gate(Gate::Transition::EvidenceVote);
+    using S=Gate::Strength;
+    uint32_t now=UINT32_MAX-400;
+    auto next=[&](uint8_t label,S strength) {
+        now+=Gate::hopMs;
+        return gate.push(now,label,strength);
+    };
+    auto quiet=[&](unsigned n,uint8_t label,S strength) {
+        while(n--) assert(!next(label,strength));
+    };
+    quiet(10,2,S::Strong);
+    quiet(2,1,S::Weak);
+    assert(!gate.hasRest());
+    quiet(1,1,S::Normal);
+    assert(gate.hasRest());
+    quiet(10,2,S::Weak);
+    quiet(2,2,S::Strong);
+    quiet(2,2,S::Normal); // eight votes alone cannot fire
+    assert(next(2,S::Strong)==2);
+    quiet(3,1,S::Weak);
+    quiet(20,2,S::Strong);
+    assert(gate.heldLabel()==2); // weak rest cannot release
+    quiet(3,3,S::Strong);
+    quiet(5,3,S::Weak); // enough votes, but weak evidence cannot trigger
+    assert(next(3,S::Normal)==3);
+    quiet(3,1,S::Normal);
+    assert(!gate.heldLabel());
+    quiet(3,3,S::Strong);
+    quiet(12,3,S::Weak);
+    quiet(1,3,S::Normal); // strong votes have expired
+    quiet(2,3,S::Strong);
+    now+=Gate::hopMs;
+    quiet(12,3,S::Strong);
+    assert(!gate.hasRest());
+    quiet(3,1,S::Normal);
+    quiet(7,3,S::Strong);
+    assert(next(3,S::Strong)==3);
+}
 int main() {
     replay(Gate::Transition::RequireRest);
     replay(Gate::Transition::AllowChange);
     voting();
+    evidenceVoting();
     std::puts("PASS  continuous gesture hold, release, direct change, gap, reset and rollover");
 }
