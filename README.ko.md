@@ -4,9 +4,34 @@
 
 [English](README.md) · [개발](development/README.md) · [연구](research/README.md) · [언어 선택](languages/README.md)
 
-기본판은 입력 언어가 선택되지 않은 상태로 시작하며 한글 글꼴, 두벌식 표, 교정 사전, 필기 가중치를 포함하지 않습니다. SDK 준비 후 `./scripts/firmware.sh base`로 기본판을 만들거나 `./scripts/firmware.sh ko`로 한글 지원판을 따로 만드세요. 한국어 글꼴과 사전은 펌웨어 선택 사항이며 개인화 모델은 USB로 별도 전송합니다. 아래 한글 예제는 한국어판 또는 연구용 시뮬레이터에 해당합니다.
+손목 근육에서 발생하는 전기 신호(EMG)를 읽어 손가락 동작으로 마우스를 조작하고, 책상에 쓴 글씨를 휴대폰이나 PC에 입력하는 오픈소스 프로젝트입니다. Mac에서 개인 모델을 학습하고, 일상에서는 M5Stack StickS3가 직접 인식해 일반 Bluetooth 키보드와 마우스로 동작하는 것이 목표입니다.
 
-Meta Neural Band의 제스처와 다국어 필기를 M5Stack StickS3에서 처리하고 휴대폰에 외장 키보드·마우스로 전달하는 실험입니다. Android 앱과 별도로 빌드합니다. **현재 기기 없이 검증한 범위는 Mac 모의 입력, 합성 신호 학습·재생, ESP32-S3용 펌웨어 빌드입니다.**
+> **실물 검증 전 단계입니다.** 지금은 합성 신호로 모델을 학습하고 가상 휴대폰에서 입력을 시험할 수 있습니다. 실물용 밴드 코드는 통신 채널 개설을 확인한 뒤 연결을 닫습니다. 밴드 인증·구독, 실시간 필기 전송, 사람의 필기 인식률과 배터리 사용 시간은 아직 확인하지 못했습니다.
+
+## 기기 없이 첫 글자 입력하기
+
+macOS 또는 Linux에서 Git, Python 3.12와 C++17 컴파일러를 준비하세요. 이미 저장소를 복제했다면 프로젝트 루트에서 세 번째 명령부터 실행하세요.
+
+```sh
+git clone https://github.com/incago/myoglyph.git
+cd myoglyph
+./scripts/english.sh
+python3 tools/lab.py recognize --english --mock --writer demo \
+  --model .build/fixture/model.g5e --labels 'test-2@3!'
+```
+
+마지막 줄의 `preview`에 `test-2@3!`가 표시되는지 확인하세요. 입력한 문자열로 합성 파형을 만들고, 파형에서 추출한 특징을 C++ 모델이 판정합니다. 실제 키는 전송하지 않습니다.
+
+영어 모델은 합성 영어 92개를 모두 맞혔지만, 한글 합성 특징을 직접 넣자 720개 중 468개에도 문자 번호를 반환했습니다. 두 생성기가 일부 채널 패턴을 공유하기 때문입니다. [교차 시험 조건과 재현 방법](research/cross-language.md)에서 언어 선택을 명시적으로 유지하는 이유를 확인할 수 있습니다.
+
+## 무엇을 설치할까요?
+
+| 구성 요소 | 용도 |
+| --- | --- |
+| [Firmware](languages/README.md) | 기본판은 필기 언어를 선택하지 않은 상태로 시작합니다. 한글 글꼴·두벌식·교정 사전은 한국어판에 포함됩니다. |
+| [Studio](tools/trainer/README.md) | Mac에서 한글 필기 모델을 학습합니다. 영어는 명령행에서 학습합니다. |
+| [Manager](tools/manager/README.md) | 가상 장치로 설정, USB 모델 전송과 복구를 시험합니다. 모델을 설치해도 실시간 입력이 켜지지 않습니다. |
+| [웹 시뮬레이터](simulator/README.md) | 오프라인에서 가상 StickS3와 휴대폰의 입력·잠금·연결 해제를 시험합니다. |
 
 [진행 상황](development/status.md) · [뉴럴밴드 통신 시험](development/band.md) · [한글 입력 엔진](development/hangul.md) · [EMG 구간 분석](research/emg.md) · [구조와 출처](development/design.md) · [핀맵](hardware/README.md) · [실물 검증표](development/device-checks.md) · [Mac 수집과 학습](tools/README.md)
 
@@ -119,7 +144,8 @@ python3.12 -m venv .venv
 
 ```sh
 ./scripts/setup-idf.sh
-./scripts/idf.sh build
+./scripts/firmware.sh base
+./scripts/firmware.sh ko
 ./scripts/diagnostic.sh
 ```
 
@@ -129,7 +155,7 @@ python3.12 -m venv .venv
 | 기본판 | `firmware/build/myoglyph.bin` | 화면, 버튼, 수동 HID 시험, 밴드 탐색·GATT·L2CAP 채널 진단 |
 | 합성 진단 | `.build/diagnostic/myoglyph.bin` | 일반 기능에 부팅 시 DataX·EMG 구간 검사와 CNN·TCN의 동일 INT8 예제 연산, 연속 신호에서 ‘한글’ 조합 검사를 추가. 결과는 Writing 화면과 로그에만 표시 |
 
-두 빌드는 부트로더와 파티션 테이블도 각각 생성합니다. 처음 기기에 설치할 때는 [실물 검증표](development/device-checks.md)를 확인하세요. 설치 스크립트와 빌드는 플래시를 쓰지 않습니다.
+세 빌드는 부트로더와 파티션 테이블도 각각 생성합니다. 처음 기기에 설치할 때는 [실물 검증표](development/device-checks.md)를 확인하세요. 설치 스크립트와 빌드는 플래시를 쓰지 않습니다.
 
 ## 각 폴더의 역할
 

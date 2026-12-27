@@ -11,6 +11,8 @@ This is the experiment record. The test fixtures assign patterns to labels. Succ
 | Can a model adapt to one writer? | [Habits](habits.md), [online adaptation](live-profile.md), [feedback](feedback.md) | Accuracy after refitting the band on another day |
 | How do scripts interact? | [English](english.md), [Korean correction](correction.md), [mixed input](../development/multilingual.md) | Layout switching on real hosts |
 
+[Can the English classifier reject Korean strokes?](cross-language.md) compares shared and distinct synthetic channel patterns.
+
 ## Reproduce a controlled trial
 
 Run `./scripts/english.sh` from the project root. It generates 230 training segments, 92 evaluation segments and 46 replay segments in separate synthetic sessions. The same C++ classifier runs on the host and in firmware. Inspect the [generator](../firmware/components/diagnostics/stroke_fixture.hpp), [training algorithm](../tools/model_training/english.py) and [regression tests](../tests/test_english.py).
