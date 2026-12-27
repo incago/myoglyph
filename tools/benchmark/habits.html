@@ -1,0 +1,59 @@
+<!doctype html><html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>필기 습관 학습 · StickS3</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f9;color:#183049;font:15px/1.6 system-ui;word-break:keep-all}
+main{max-width:880px;margin:auto;padding:4vw}header,nav,.pair{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+section{padding:22px;margin:14px 0;border:1px solid #d9e3e9;border-radius:16px;background:white}h1{font-size:28px;margin:4px 0}h2{font-size:18px;margin:0 0 14px}small,p,footer{color:#54677c}p{margin:8px 0}header small{color:#057062;font-weight:700}button,select{font:inherit;color:inherit;background:white;padding:7px 13px;border-radius:9px;border:1px solid #bcccd5;cursor:pointer}button[aria-pressed=true]{background:#096b61;border-color:#096b61;color:white}nav{justify-content:start;margin:20px 0 8px}
+meter{width:100%}.line{height:14px;border-radius:5px;background:#eef3f7;overflow:hidden;margin:6px 0 12px}.line div{background:#8c9fb5;height:100%}#personal{background:#0b8975}strong{font-variant-numeric:tabular-nums}.map{display:grid;grid-template-columns:48px repeat(8,1fr);gap:4px;margin-top:12px;text-align:center;font-size:12px;color:#4e6178}.map i{border-radius:3px}footer{font-size:13px}
+</style>
+<main>
+<header><div><small>STICKS3　/　합성 신호 실험</small><h1>필기 습관 학습</h1></div><select id="round" aria-label="학습 차수"><option value="first">1차 학습</option><option value="second" selected>2차 누적 학습</option></select></header>
+<p>서로 다른 세 가지 가상 필기 습관에서 기본 모델과 개인화 결과를 비교합니다.</p>
+<nav><button>기본 필기</button><button>빠른 필기</button><button>느린 필기</button></nav>
+<section aria-live="polite">
+<h2 id="title"></h2>
+<div class="pair">기본 모델<strong id="a"></strong></div><div class="line"><div id="base"></div></div>
+<div class="pair">개인화 적용<strong id="b"></strong></div><div class="line"><div id="personal"></div></div>
+<p id="summary"></p><small id="decision"></small>
+</section>
+<section>
+<div class="pair"><h2>자모별 학습 패턴</h2><select id="letter" aria-label="학습 자모"></select></div>
+<p id="pace"></p>
+<div class="map" id="grid"></div>
+<small>왼쪽에서 오른쪽으로 시간이 흐릅니다. 녹색이 진할수록 해당 시점의 상대 신호가 강합니다.</small>
+</section>
+<footer>학습 패턴은 누적한 전체 표본의 평균입니다. 검증에서 동점이면 기존 판정을 유지합니다. 차수마다 별도의 평가 기록을 사용하며 실제 착용자 성능은 미측정입니다.</footer>
+</main>
+<script>
+const rows=__MOCK_DATA__,el=id=>document.getElementById(id);
+let style=1;
+for(const key of Object.keys(rows[0].first.patterns))el('letter').add(new Option(key,key));
+el('letter').value='ㅎ';
+function render(){
+ document.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===style));
+ const r=rows[style][el('round').value],t=r.test;
+ el('title').textContent='별도 평가 '+t.total+'자모 중 정답';
+ for(const [k,v] of [['a','base'],['b','personal']]){
+   const pct=(100*t[v]/t.total).toFixed(1)+'%';
+   el(k).textContent=t[v]+'개 · '+pct;el(v).style.width=pct;
+ }
+ el('summary').textContent='바로잡은 자모 '+t.fixed+'개　·　오교정 '+t.harmed+'개　·　거부 유지 '+t.rejected+'개';
+ el('decision').textContent='누적 학습 '+r.trained+'개　/　'+({base:'기본 판정 유지',previous:'이전 개인화 판정 유지',candidate:'새 개인화 판정 적용'})[r.selected];
+ const p=r.patterns[el('letter').value];
+ el('pace').textContent='확인된 표본 '+p.n+'개　·　평균 동작 시간 '+Math.round(p.ms/p.n)+' ms';
+ const g=el('grid');g.replaceChildren();
+ function cell(text){const s=document.createElement('span');s.textContent=text;g.append(s)}
+ cell('');for(let i=1;i<=8;i++)cell(i);
+ for(let c=0;c<8;c++){
+   cell('CH '+(c+1));
+   for(let i=0;i<8;i++){
+     const v=p.sums[i*8+c]/p.n;
+     const x=document.createElement('i');x.style.background='rgba(5,126,108,'+(0.05+v/136)+')';
+     x.title='CH '+(c+1)+' · '+(i+1)+'구간 · '+v.toFixed(1);g.append(x)
+   }
+ }
+}
+document.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{style=i;render()});
+el('letter').onchange=el('round').onchange=render;render()
+</script></html>

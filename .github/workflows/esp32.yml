@@ -1,0 +1,64 @@
+name: MyoGlyph
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: sticks3-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CXX: clang++
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Prepare host tools
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.10.0'
+          .venv/bin/python -m pip install -r tools/requirements.txt
+          npm install --prefix .tools/browser-tests --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          ./scripts/setup-wasm.sh
+      - name: Host tests, sanitizers, synthetic models, integration and browser
+        run: ./scripts/verify.sh host
+      - name: Install pinned ESP-IDF and M5 dependencies
+        run: ./scripts/setup-idf.sh
+      - name: Build and inspect base, Korean and diagnostic firmware
+        run: ./scripts/verify.sh firmware
+      - name: Collect only validated synthetic and firmware outputs
+        run: python3 tools/ci/package.py
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+      - name: Build and run the trainer on an isolated synthetic profile
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r tools/requirements.txt
+          ./scripts/verify.sh mac

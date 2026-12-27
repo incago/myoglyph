@@ -1,0 +1,2 @@
+# Only needed for the optional read-only macOS stream adapter.
+meta-neural-py==0.1.0a1
