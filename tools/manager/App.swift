@@ -214,10 +214,10 @@ struct Dashboard:View {
         VStack(alignment:.leading,spacing:18){
             VStack(alignment:.leading,spacing:13){
                 Text("ESP32-S3 · 8 MB").font(.title3.bold())
-                Picker("이미지",selection:$s.diagnostic){
-                    Text("일반").tag(false);Text("합성 진단").tag(true)
-                }.pickerStyle(.segmented).onChange(of:s.diagnostic){_,_ in s.digest="";acknowledge=false}
-                Text(s.diagnostic ? "합성 예제와 모델 저장 시험을 포함합니다.":"기본 입력 브리지 펌웨어입니다.").muted()
+                Picker("이미지",selection:$s.edition){
+                    Text("Base").tag("base");Text("한국어 · KO").tag("ko");Text("Research").tag("diagnostic")
+                }.pickerStyle(.segmented).onChange(of:s.edition){_,_ in s.digest="";acknowledge=false}
+                Text(s.edition=="diagnostic" ? "Synthetic data · 합성 진단 전용" : s.edition=="ko" ? "Korean · 한글 글꼴, 두벌식과 교정 사전" : "No language data · 언어 데이터 미포함").muted()
                 HStack{
                     Button("빌드 및 검사"){s.run("build")}.primary()
                     Button("기존 이미지 검사"){s.run("inspect")}
@@ -242,7 +242,7 @@ struct Dashboard:View {
                 s.run("flash",["confirmed":true,"digest":s.digest])
             }
         } message:{
-            Text("\(s.port)\n\(s.diagnostic ? "합성 진단":"일반") · \(s.imageBytes) B · \(s.digest.prefix(16))\n부트로더, 파티션 표와 앱을 기록하고 재부팅합니다.")
+            Text("\(s.port)\n\(s.edition.uppercased()) · \(s.imageBytes) B · \(s.digest.prefix(16))\n부트로더, 파티션 표와 앱을 기록하고 재부팅합니다.")
         }
     }
     var models:some View {

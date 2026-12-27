@@ -43,7 +43,7 @@ struct Entry:Identifiable {
     @Published var device=""
     @Published var history=[Entry]()
     @Published var selected=""
-    @Published var diagnostic=false
+    @Published var edition="base"
     @Published var digest=""
     @Published var imageBytes=0
     @Published var writer="demo"
@@ -122,7 +122,7 @@ struct Entry:Identifiable {
     func run(_ action:String,_ extra:[String:Any]=[:]){
         guard !busy else {return}
         if virtual && ["live","usb","flash","scan"].contains(action) {return}
-        var request:[String:Any]=["action":action,"port":port,"diagnostic":diagnostic,"virtual":virtual]
+        var request:[String:Any]=["action":action,"port":port,"edition":edition,"virtual":virtual]
         for (k,v) in extra { request[k]=v }
         let idf=workspace.appendingPathComponent(".tools/idf/python_env/idf5.5_py3.12_env/bin/python")
         let local=workspace.appendingPathComponent(".venv/bin/python")

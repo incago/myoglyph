@@ -32,8 +32,17 @@ class Manager(unittest.TestCase):
                     app.run(dict(action=action),smoke=True)
             execute.assert_not_called()
 
+    def test_firmware_choices(self):
+        with patch.object(app.package,'inspect',return_value={k:b'x' for k in app.package.FLASH.values()}) as inspect:
+            for name,folder in [('base','firmware/build'),('ko','.build/ko'),('diagnostic','.build/diagnostic')]:
+                app.image(app.edition(dict(edition=name)))
+                inspect.assert_called_with(app.ROOT/folder,name=='diagnostic',name=='ko')
+        for req in [{},dict(edition='../ko'),dict(edition='')]:
+            with self.assertRaises(app.Problem):
+                app.edition(req)
+
     def test_install_guards(self):
-        req=dict(port='/dev/cu.test',diagnostic=False,confirmed=True,virtual=False,digest='before')
+        req=dict(port='/dev/cu.test',edition='base',confirmed=True,virtual=False,digest='before')
         with patch.object(app.doctor,'ports',return_value=['/dev/cu.test']), \
              patch.object(app,'image',return_value=({},'after')), \
              patch.object(app.subprocess,'run') as execute:

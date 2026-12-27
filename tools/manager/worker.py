@@ -32,10 +32,17 @@ def emit(**data):
     print(json.dumps(data,ensure_ascii=False,allow_nan=False),flush=True)
 
 
-def image(diagnostic):
-    folder=ROOT/('.build/diagnostic' if diagnostic else 'firmware/build')
+def edition(req):
+    name=req.get('edition')
+    if name not in ('base','ko','diagnostic'):
+        raise Problem('Select Base, Korean or Research firmware.')
+    return name
+
+
+def image(name):
+    folder=ROOT/('firmware/build' if name=='base' else '.build/'+name)
     with contextlib.redirect_stdout(io.StringIO()):
-        files=package.inspect(folder,diagnostic)
+        files=package.inspect(folder,name=='diagnostic',name=='ko')
     digest=hashlib.sha256()
     for name in package.FLASH.values():
         digest.update(hashlib.sha256(files[name]).digest())
@@ -53,7 +60,7 @@ def flash(req):
     if req.get('virtual',True) or req.get('confirmed') is not True:
         raise Problem('실제 장치와 설치 확인이 필요합니다.')
     port=selected(req['port'])
-    files,digest=image(req['diagnostic'])
+    files,digest=image(edition(req))
     if req.get('digest')!=digest:
         raise Problem('확인한 이미지가 바뀌었습니다. 다시 검사하세요.')
     with tempfile.TemporaryDirectory(dir=ROOT/'.build') as folder:
@@ -196,11 +203,11 @@ def run(req,smoke=False):
         slot,generation,damaged,size=match.groups()
         emit(bank=[slot,generation,damaged,size],message='정상 모델 없음' if slot=='none' else '모델 검사 완료')
     elif action in ('build','inspect'):
-        diag=req['diagnostic']
+        name=edition(req)
         if action=='build':
-            cmd=['./scripts/diagnostic.sh'] if diag else ['./scripts/idf.sh','-DGLASS5IDE_MOCK_CNN=OFF','build']
+            cmd=['./scripts/diagnostic.sh'] if name=='diagnostic' else ['./scripts/firmware.sh',name]
             subprocess.run(cmd,stdout=subprocess.DEVNULL,check=True)
-        files,digest=image(diag)
+        files,digest=image(name)
         emit(digest=digest,size=len(files[package.FLASH['0x10000']]),message='이미지 검사 완료')
     elif action=='flash':
         flash(req)

@@ -140,7 +140,7 @@ struct Update: Decodable {
             input.fileHandleForWriting.write(payload)
             input.fileHandleForWriting.closeFile()
         } catch {
-            self.error="esp32 폴더에서 가상 환경을 준비한 뒤 앱을 다시 빌드하세요."
+            self.error="저장소 루트에서 가상 환경을 준비한 뒤 앱을 다시 빌드하세요."
             return
         }
         DispatchQueue.global(qos:.userInitiated).async { [weak self] in

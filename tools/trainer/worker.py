@@ -269,7 +269,7 @@ def learn_habits(home,req,notify):
         model=ROOT/'.build/fixture/model.g5s'
         writer='demo-'+style
     validate(model.is_file() and (ROOT/'.build/strokes').is_file(),
-             "esp32 폴더에서 ./scripts/stroke-model.sh를 먼저 실행하세요.")
+             "저장소 루트에서 ./scripts/stroke-model.sh를 먼저 실행하세요.")
 
     def lab(*args):
         result=subprocess.run([sys.executable,'-E','-s',ROOT/'tools/lab.py',*args],

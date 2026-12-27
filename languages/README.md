@@ -10,6 +10,8 @@ Start with the base firmware. No handwriting weights, dictionary, Korean keyboar
 | Korean (optional) | `./scripts/firmware.sh ko` | .build/myoglyph-ko.zip. Adds efontKR, two-set mapping, Korean corrections and an offline mixed-language exercise. |
 | English letters, digits and punctuation | Use base and train a G5E model below | No separate font image required. Shift controls uppercase. |
 
+In MyoGlyph Manager, open **펌웨어** (Firmware), choose **Base** or **한국어 · KO**, then **빌드 및 검사** (build and verify). Changing the edition clears the previous confirmation. The **Research** option includes synthetic diagnostics.
+
 The Korean option is a separately built firmware image. Fonts and the dictionary cannot be installed over USB at runtime yet. Firmware selection does not erase models already stored in NVS. Neither image bundles personal weights. Never use the research diagnostic image to provision a base device.
 
 ## Optional models
