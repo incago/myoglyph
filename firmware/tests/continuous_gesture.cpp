@@ -90,10 +90,48 @@ static void evidenceVoting() {
     quiet(7,3,S::Strong);
     assert(next(3,S::Strong)==3);
 }
+static void confirmation() {
+    using S=Gate::Strength;
+    Gate gate(Gate::Confirmation{9,3});
+    uint32_t now=UINT32_MAX-400;
+    auto next=[&](uint8_t label,S strength) {
+        now+=Gate::hopMs;
+        return gate.push(now,label,strength);
+    };
+    auto quiet=[&](unsigned n,uint8_t label,S strength) {
+        while(n--) assert(!next(label,strength));
+    };
+    quiet(3,1,S::Normal);
+    quiet(5,2,S::Weak);
+    quiet(3,2,S::Strong); // oldest strong vote is only 200 ms old
+    assert(!gate.heldLabel());
+    assert(next(2,S::Normal)==2);
+    quiet(9,3,S::Strong); // 800 ms on a direct switch
+    assert(gate.heldLabel()==2);
+    quiet(1,3,S::Weak); // time alone cannot fire a command
+    assert(next(3,S::Normal)==3);
+    quiet(60,3,S::Strong);
+    quiet(9,4,S::Strong);
+    quiet(3,1,S::Normal); // pending evidence is discarded
+    quiet(7,4,S::Strong);
+    assert(next(4,S::Strong)==4);
+    quiet(9,5,S::Strong);
+    now+=Gate::hopMs;
+    quiet(15,5,S::Strong);
+    assert(!gate.hasRest());
+    quiet(3,1,S::Normal);
+    quiet(7,5,S::Strong);
+    assert(next(5,S::Strong)==5);
+    quiet(1,6,S::Strong);
+    quiet(5,0,S::Normal);
+    quiet(9,6,S::Strong); // the earlier vote has aged out of the 12 slots
+    assert(next(6,S::Strong)==6);
+}
 int main() {
     replay(Gate::Transition::RequireRest);
     replay(Gate::Transition::AllowChange);
     voting();
     evidenceVoting();
+    confirmation();
     std::puts("PASS  continuous gesture hold, release, direct change, gap, reset and rollover");
 }

@@ -21,6 +21,8 @@ This is the experiment record. The test fixtures assign patterns to labels. Succ
 
 [Missed gestures and latency](uci-latency.md) breaks down missed commands by gate state and compares first correct command times on matched intervals. It tests initial rest detection and vote strength separately and together.
 
+[Early commands](uci-early.md) compares commands in unlabelled intervals with the preceding and following gestures. It evaluates how waiting for more evidence affects response time, missed commands and acceptance of unseen gestures.
+
 ## Reproduce a controlled trial
 
 Run `./scripts/english.sh` from the project root. It generates 230 training segments, 92 evaluation segments and 46 replay segments in separate synthetic sessions. The same C++ classifier runs on the host and in firmware. Inspect the [generator](../firmware/components/diagnostics/stroke_fixture.hpp), [training algorithm](../tools/model_training/english.py) and [regression tests](../tests/test_english.py).

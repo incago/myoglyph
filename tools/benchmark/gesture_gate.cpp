@@ -10,13 +10,16 @@ static int state(const Gate& gate) {
 }
 
 int main(int argc,char** argv) {
-    const bool trace=argc==2 && std::string_view(argv[1])=="--trace";
+    const bool early=argc==2 && std::string_view(argv[1])=="--early";
+    const bool trace=early || (argc==2 && std::string_view(argv[1])=="--trace");
     if(argc!=1 && !trace) return 2;
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
     Gate rest,change(Gate::Transition::AllowChange),vote(Gate::Transition::Vote);
     Gate evidence(Gate::Transition::EvidenceVote);
     Gate startup(Gate::Transition::Vote),weighted(Gate::Transition::EvidenceVote);
+    Gate fast(Gate::Confirmation{8,0}),direct(Gate::Confirmation{9,0});
+    Gate guarded(Gate::Confirmation{9,3});
     uint64_t end;
     int label,support=0,strong=0;
     while(std::cin>>std::ws && !std::cin.eof()) {
@@ -31,7 +34,11 @@ int main(int argc,char** argv) {
             evidence.reset();
             startup.reset();
             weighted.reset();
+            fast.reset();
+            direct.reset();
+            guarded.reset();
             std::cout<<"0 0 0";
+            if(early) std::cout<<" 0 0 0";
             if(trace) std::cout<<" 0 0 0 -1 -1";
         } else {
             std::cout<<unsigned(rest.push(end,label))<<' '<<unsigned(change.push(end,label))
@@ -43,8 +50,13 @@ int main(int argc,char** argv) {
                 const bool weakRest=support==Gate::rest && label==Gate::rejected;
                 std::cout<<' '<<unsigned(startup.push(end,weakRest && !startup.hasRest()?Gate::rest:label))
                          <<' '<<unsigned(weighted.push(end,weakRest?Gate::rejected:support,strength))
-                         <<' '<<unsigned(evidence.push(end,support,strength))
-                         <<' '<<state(vote)<<' '<<state(evidence);
+                         <<' '<<unsigned(evidence.push(end,support,strength));
+                if(early) {
+                    std::cout<<' '<<unsigned(fast.push(end,support,strength))
+                             <<' '<<unsigned(direct.push(end,support,strength))
+                             <<' '<<unsigned(guarded.push(end,support,strength));
+                }
+                std::cout<<' '<<state(vote)<<' '<<state(evidence);
             }
         }
         std::cout<<'\n';

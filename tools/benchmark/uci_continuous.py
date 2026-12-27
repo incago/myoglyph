@@ -8,6 +8,7 @@ import subprocess
 import numpy as np
 
 from .uci_gestures import read_archive, windows
+from .uci_early import EarlyAnalysis, GUARDS
 from .uci_latency import Comparison, evidence
 from .uci_rejection import GOALS, calibrate, nearest, rank, templates, trials
 
@@ -45,24 +46,28 @@ def classify(features, valid, training, hidden, policy, *, latency=False):
     return pred
 
 
-def replay(ends, predictions, support=None):
+def replay(ends, predictions, support=None, *, early=False):
     # One process per session. No ground truth crosses this boundary.
     args = [GATE]
     columns = [ends, predictions]
+    if early and support is None:
+        raise ValueError('early comparison requires evidence')
+    experiments = EXPERIMENTS + GUARDS if early else EXPERIMENTS
     if support is not None:
-        args.append('--trace')
+        args.append('--early' if early else '--trace')
         columns.extend(support)
     request = ''.join(' '.join(map(str, row))+'\n' for row in zip(*columns, strict=True))
     output = subprocess.check_output(args, input=request, text=True)
     gates = np.array([line.split() for line in output.splitlines()], dtype=int)
     emitted = gates[:, :-2] if support is not None else gates
-    if gates.shape != (len(ends), 8 if support is not None else 3) or (
+    width = 3 + len(experiments) + 2 if support is not None else 3
+    if gates.shape != (len(ends), width) or (
             (emitted != 0) & ((emitted != predictions[:, None]) | (emitted < 2))).any():
         raise ValueError('invalid gate response')
     events = dict(raw=np.where(predictions > 1, predictions, 0),
                   rest=gates[:, 0], change=gates[:, 1], vote=gates[:, 2])
     if support is not None:
-        events.update(zip(EXPERIMENTS, emitted[:, 3:].T, strict=True))
+        events.update(zip(experiments, emitted[:, 3:].T, strict=True))
         return events, dict(vote=gates[:, -2], evidence=gates[:, -1])
     return events
 
@@ -125,12 +130,16 @@ def summarize(totals, delays):
                 p95_ms=int(np.quantile(delays, .95, method='higher')) if delays else None)
 
 
-def evaluate(sessions, goal=70, *, latency=False):
+def evaluate(sessions, goal=70, *, latency=False, early=False):
     # Reproduce P3 calibration separately for each held group. No new threshold search.
     records = {key: windows(a, WINDOW_MS) for key, a in sessions.items()}
     static = trials(records)
     users = np.unique(static.user)
+    latency = latency or early
     modes = MODES + EXPERIMENTS if latency else MODES
+    if early:
+        modes += GUARDS
+        analysis = EarlyAnalysis()
     comparison = Comparison() if latency else None
     totals = {(group, mode): (Counter(), []) for group in ('all', 'holdout') for mode in modes}
     clean_histogram = {mode: Counter() for mode in modes}
@@ -149,9 +158,11 @@ def evaluate(sessions, goal=70, *, latency=False):
             for hidden in (None, 2, 3, 4, 5, 6):
                 if latency:
                     pred, support = classify(x, valid, records[u, 1], hidden, policy, latency=True)
-                    results, states = replay(ends, pred, support)
+                    results, states = replay(ends, pred, support, early=early)
                     if hidden is None:
                         comparison.add(t, data[:, -1], ends, pred, results, states)
+                        if early:
+                            analysis.add(t, data[:, -1], ends, results)
                 else:
                     results = replay(ends, classify(x, valid, records[u, 1], hidden, policy))
                 for mode, events in results.items():
@@ -167,6 +178,8 @@ def evaluate(sessions, goal=70, *, latency=False):
         report[group] = {mode: summarize(*totals[group, mode]) for mode in modes}
     if latency:
         report['comparison'] = comparison.report(report['all'])
+    if early:
+        report['early'] = analysis.report(report['all'])
     return report
 
 
@@ -175,10 +188,11 @@ def main():
     parser.add_argument('archive', type=Path)
     parser.add_argument('--goal', type=int, choices=GOALS, default=70, help='P3 calibration target')
     parser.add_argument('--latency', action='store_true', help='compare P4 and P5 on identical runs')
+    parser.add_argument('--early', action='store_true', help='include latency, gap analysis and P6 guards')
     args = parser.parse_args()
     if not GATE.is_file():
         parser.error('run ./scripts/test.sh first to build the C++ gate')
-    report = evaluate(read_archive(args.archive), args.goal, latency=args.latency)
+    report = evaluate(read_archive(args.archive), args.goal, latency=args.latency, early=args.early)
     print(json.dumps(report, indent=2, allow_nan=False))
 
 

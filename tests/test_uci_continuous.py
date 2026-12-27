@@ -23,6 +23,13 @@ class Continuous(unittest.TestCase):
         self.assertEqual(report['holdout']['vote']['unseen_runs'], 30)
         self.assertEqual(report['holdout']['vote']['unseen_fired'], 0)
         traced = evaluate(sessions, latency=True)
+        early = evaluate(sessions, early=True)
+        self.assertEqual(early.pop('early')['comparisons']['evidence_to_guarded']['both'], 30)
+        self.assertEqual(early['holdout']['guarded']['unseen_fired'], 0)
+        for key in ('all', 'holdout', 'users_by_clean_count'):
+            for mode in ('switch800', 'switch900', 'guarded'):
+                del early[key][mode]
+        self.assertEqual(traced, early)
         self.assertEqual(traced.pop('comparison')['changes']['both'], 30)
         self.assertEqual(traced['holdout']['evidence']['unseen_fired'], 0)
         for key in ('all', 'holdout', 'users_by_clean_count'):
