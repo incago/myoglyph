@@ -1,0 +1,157 @@
+"""Causal UCI 481 replay. Labels are used for scoring only on the held recording."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import subprocess
+
+import numpy as np
+
+from .uci_gestures import read_archive, windows
+from .uci_rejection import GOALS, calibrate, nearest, rank, templates, trials
+
+GATE = Path(__file__).resolve().parents[2]/'.build/gesture-gate'
+WINDOW_MS, HOP_MS = 500, 100
+MODES = ('raw', 'rest', 'change', 'vote')
+
+
+def sliding(t, channels):
+    """Trailing [end-500, end) windows on the recording clock, including gaps."""
+    if (not len(t) or np.any(np.diff(t) <= 0) or not np.isfinite(t).all()
+            or channels.shape != (len(t), 8) or not np.isfinite(channels).all()):
+        raise ValueError('invalid recording')
+    ends = np.arange(t[0]+WINDOW_MS, t[-1]+1, HOP_MS, dtype=np.int64)
+    features = np.zeros((len(ends), 8))
+    valid = np.zeros(len(ends), dtype=bool)
+    for i, end in enumerate(ends):
+        start = end-WINDOW_MS
+        lo, hi = np.searchsorted(t, [start, end])
+        if np.diff(np.r_[start, t[lo:hi], end]).max() <= 50:
+            features[i] = np.log1p((channels[lo:hi]*1e6).std(axis=0))
+            valid[i] = True
+    return ends, features, valid
+
+
+def classify(features, valid, training, hidden, policy):
+    labels, _, centers = templates(*training, hidden)
+    best, value = rank(nearest(features, centers, labels, policy.metric), policy.exponent)
+    # Only a confident rest can release the latch. Rejected windows have code 0.
+    return np.where(valid, np.where(value <= policy.threshold, best, 0), -1)
+
+
+def replay(ends, predictions):
+    # One process per session. Only prediction times and class codes cross this boundary.
+    request = ''.join(f'{t} {p}\n' for t, p in zip(ends, predictions, strict=True))
+    output = subprocess.check_output([GATE], input=request, text=True)
+    gates = np.array([line.split() for line in output.splitlines()], dtype=int)
+    if gates.shape != (len(ends), 3) or ((gates != 0) & (gates != predictions[:, None])).any():
+        raise ValueError('invalid gate response')
+    return dict(raw=np.where(predictions > 1, predictions, 0),
+                rest=gates[:, 0], change=gates[:, 1], vote=gates[:, 2])
+
+
+def score_runs(t, labels, ends, events, hidden):
+    """Attribute events at decision time, with no grace period or boundary reset."""
+    totals, delays = Counter(), []
+    cuts = np.r_[0, np.flatnonzero(np.diff(labels))+1, len(t)]
+    times = ends[events > 1]
+    commands = events[events > 1]
+    totals['commands'] = len(commands)
+    previous = None
+    for i, (lo, hi) in enumerate(zip(cuts[:-1], cuts[1:], strict=True)):
+        label = int(labels[lo])
+        start, stop = t[lo], t[hi] if hi < len(t) else t[-1]+1
+        left, right = np.searchsorted(times, [start, stop])
+        sent = commands[left:right]
+        if label in (0, 1, 7) or label == hidden:
+            group = {0: 'unlabelled', 1: 'rest', 7: 'other'}.get(label, 'unseen')
+            totals[group+'_runs'] += 1
+            totals[group+'_fired'] += int(len(sent) > 0)
+            totals[group+'_commands'] += len(sent)
+            if label != 0:
+                previous = None
+            continue
+        if label not in range(2, 7):
+            raise ValueError('unexpected label')
+        matches = np.flatnonzero(sent == label)
+        totals['known'] += 1
+        totals['silent'] += int(not len(sent))
+        totals['missed'] += int(not len(matches))
+        totals['wrong_first'] += int(len(sent) > 0 and sent[0] != label)
+        totals['wrong_commands'] += len(sent)-len(matches)
+        totals['duplicates'] += max(0, len(matches)-1)
+        totals['repeated_runs'] += int(len(matches) > 1)
+        if previous is not None and previous != label:
+            totals['transitions'] += 1
+            totals['transition_clean'] += int(len(matches) == len(sent) == 1)
+            totals['previous_first'] += int(len(sent) > 0 and sent[0] == previous)
+        previous = label
+        if not len(matches) and i and labels[lo-1] == 0:
+            # Diagnose early matching events without crediting unlabelled time.
+            begin = max(start-1000, t[cuts[i-1]])
+            early = commands[np.searchsorted(times, begin):left]
+            totals['missed_with_early_match'] += int((early == label).any())
+        if len(matches):
+            totals['hit'] += 1
+            totals['clean'] += int(len(sent) == 1)
+            delays.append(int(times[left+matches[0]]-start))
+    return totals, delays
+
+
+def summarize(totals, delays):
+    if totals['hit']+totals['missed'] != totals['known'] or len(delays) != totals['hit']:
+        raise ValueError('inconsistent gesture counts')
+    outside = sum(totals[k+'_commands'] for k in ('unseen', 'rest', 'other', 'unlabelled'))
+    if totals['commands'] != totals['hit']+totals['duplicates']+totals['wrong_commands']+outside:
+        raise ValueError('unaccounted commands')
+    return dict(totals, median_ms=float(np.median(delays)) if delays else None,
+                p95_ms=int(np.quantile(delays, .95, method='higher')) if delays else None)
+
+
+def evaluate(sessions, goal=70):
+    # Reproduce P3 calibration separately for each held group. No new threshold search.
+    records = {key: windows(a, WINDOW_MS) for key, a in sessions.items()}
+    static = trials(records)
+    users = np.unique(static.user)
+    totals = {(group, mode): (Counter(), []) for group in ('all', 'holdout') for mode in MODES}
+    clean_histogram = {mode: Counter() for mode in MODES}
+    decisions = []
+    invalid = steps = 0
+    for i in range(6):
+        held = users[i::6]
+        policy = calibrate(static.subset(~np.isin(static.user, held)), goal)
+        decisions.append(vars(policy))
+        for u in held:
+            data = sessions[u, 2]
+            t = data[:, 0].astype(np.int64)
+            ends, x, valid = sliding(t, data[:, 1:9])
+            steps += len(ends)
+            invalid += int((~valid).sum())
+            for hidden in (None, 2, 3, 4, 5, 6):
+                pred = classify(x, valid, records[u, 1], hidden, policy)
+                for mode, events in replay(ends, pred).items():
+                    counts, delays = score_runs(t, data[:, -1], ends, events, hidden)
+                    if hidden is None:
+                        clean_histogram[mode][counts['clean']] += 1
+                    aggregate, times = totals['all' if hidden is None else 'holdout', mode]
+                    aggregate.update(counts)
+                    times.extend(delays)
+    report = dict(window_ms=WINDOW_MS, hop_ms=HOP_MS, calibration_goal=goal, steps=steps, invalid=invalid,
+                  policies=decisions, users_by_clean_count=clean_histogram)
+    for group in ('all', 'holdout'):
+        report[group] = {mode: summarize(*totals[group, mode]) for mode in MODES}
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('archive', type=Path)
+    parser.add_argument('--goal', type=int, choices=GOALS, default=70, help='P3 calibration target')
+    args = parser.parse_args()
+    if not GATE.is_file():
+        parser.error('run ./scripts/test.sh first to build the C++ gate')
+    print(json.dumps(evaluate(read_archive(args.archive), args.goal), indent=2, allow_nan=False))
+
+
+if __name__ == '__main__':
+    main()

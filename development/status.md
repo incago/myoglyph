@@ -6,19 +6,26 @@
 
 **현재 경계**는 실물 밴드 수신이다. [채널 진단](../firmware/components/hardware/band_probe.c)은 CoC 개설을 시험한 뒤 연결을 닫는다. 보드의 Gesture는 매핑 편집, Writing은 기본판 입력 차단 또는 한국어판 화면 연습까지다. 밴드 인증·구독부터 실제 HID까지 이어지는 경로와 실물 측정 결과는 아직 없다.
 
-### P0~P2 호스트 검증과 P3 공개 자료 평가 완료
+### P0~P2 호스트 검증과 P3~P4 공개 자료 평가 완료
 
 - **P0 완료** · [보드](../firmware/main/main.cpp)와 [웹](../simulator/bridge.cpp)이 [공통 제어기](../firmware/components/input_controller/controller.hpp)의 `nextTestKey`를 사용한다. 여섯 번째 키의 해제 리포트 전송 직후 잠그고, 취소하거나 중단된 시험을 다시 활성화하면 첫 키부터 시작한다. [기본판 회귀 시험](../firmware/tests/base.cpp)은 가상 출력으로 검증했다. 실제 iPhone의 키 해제와 LCD 표시는 대기 중이다.
 - **P1 완료** · [가상 밴드 수신과 잠금](band.md#제스처-수신과-입력-잠금)을 [InputSession](../firmware/components/input_controller/band_session.hpp)으로 연결했다. 신뢰 미확인·구독 거절·손상 프레임·큐 초과 시 새 입력이 없고 재연결 후에도 잠긴다. 이전 세션의 지연된 호출은 현재 연결을 끊거나 입력을 만들 수 없다. 실물 BLE 수신부와 무선 출력은 연결하지 않았다.
 - **P2 완료** · [한영 교차 시험](../research/cross-language.md)에서 G5E 결과를 한글 요청에 잘못 전달했을 때 초안 변경이 255/720건에서 0건으로 줄었다. 전환 전의 늦은 결과도 0건 반영됐다. 영어 모드를 직접 선택한 조건에서는 한글 합성 신호 468건을 영어로 수락해 초안에 넣었다. 확정 전 가상 출력은 세 조건 모두 0건이다. 모델과 거부 기준은 유지했다.
 - **P3 완료** · [UCI 481 공개 전완 제스처 평가](../research/uci-gestures.md)에서 36명을 6개 그룹으로 분리했다. 500 ms·등록 정답률 70% 보정 목표에서 기존 대비 미학습 오수락은 95/752 → 34/752건, 등록 정답은 2,037/3,008 → 2,110/3,008건이었다. 등록 정답률이 하락한 사용자도 13명이다. 기존 전체 집계를 본 자료로 수행한 탐색 연구이며 실물 밴드에 적용하지 않았다.
-- **다음 작업 제안** · 공개 실측 기록의 라벨이 있는 연속 구간에서 반복 명령과 동작 전환을 평가한다. 500 ms·70% 조건을 출발점으로 동작당 첫 명령 지연·중복·누락을 집계하고, 미표시 구간은 휴식에서 제외한다. 재착용과 일상 동작별 시간당 오입력은 실물 자료를 기다린다.
+- **P4 오프라인 검증 완료** · [연속 제스처 재생](../research/uci-continuous.md)에서 500 ms·70% 조건과 최근 12회 중 8회 확인을 사용했다. 등록 360구간 안의 정답 중복은 매 판정 출력 시 3,986건에서 0건으로 줄었다. 210구간은 정확히 한 번만 맞혔고 150구간은 놓쳤다. 미표시 중 명령 31건은 별도다. 한 종류씩 제외한 재생에서는 미학습 360구간 중 12구간에서 명령이 나왔다. 실제 BLE·HID 경로에는 연결하지 않았다.
+- **다음 작업 제안** · 사용자·동작별로 누락 150건을 분석한다. 초기 휴식 미확인, 등록 동작의 판정 부족, 라벨 전 조기 출력과 이전 동작 유지로 인한 차단을 구분한다. 70%·8/12 조건과 비교할 때 미학습 오수락과 중복도 함께 추적한다. 의도한 반복과 재착용 후 일상 활동별 시간당 오입력은 실물 자료를 기다린다.
 
 **수령 후 순서**는 [기본판과 iPhone 숫자 시험](device-checks.md#sticks3와-iphone만-있을-때) → 밴드 채널 진단 → 인증·구독 구현 및 무출력 수신 확인 → 동시 연결에서 수동 활성화한 제스처 한 개 → 사용자별 재착용 필기·지연·전력 평가다. 등록이나 기존 페어링 변경을 요구하면 중단한다.
 
 ### 작업 기준과 재현
 
-- P0는 `9b274c8`, P1은 `2824a16`, P2는 `4cc38a5`로 `origin/main`에 푸시했다. P3는 `4cc38a5`에서 시작했다. 새 대화에서는 `git log -3 --oneline`과 `git status --short -uall`, `git diff`, `git diff --cached`로 다시 확인한다.
+- P0는 `9b274c8`, P1은 `2824a16`, P2는 `4cc38a5`, P3는 `7f92f77`로 `origin/main`에 푸시했다. P4는 `7f92f77`에서 시작했다. 새 대화에서는 `git log -3 --oneline`과 `git status --short -uall`, `git diff`, `git diff --cached`로 다시 확인한다.
+
+#### P4 · 2026-12-27
+
+- `./scripts/test.sh`로 C++ 검사와 Python 82개가 통과했다. [C++ 제어기 시험](../firmware/tests/continuous_gesture.cpp)은 AddressSanitizer·UndefinedBehaviorSanitizer에서도 통과했다. [통합 시험](../tests/test_uci_continuous.py)은 합성 신호로 연속 전환, 미학습 제외, 시각 경계와 누락 후 재개를 확인한다.
+- 빌드 후 `.venv/bin/python -m tools.benchmark.uci_continuous ~/Downloads/emg+data+for+gestures.zip`를 실행한다. `--goal 80`을 추가한 비교와 사용자별 분포는 [연구 기록](../research/uci-continuous.md)에 있다. 분류 계산을 공통화한 뒤 P3 JSON 전체가 변경 전과 동일했고 P4의 70%·80% 보정값도 P3와 일치했다.
+- `./scripts/idf.sh build`와 별도 합성 자료의 `./scripts/diagnostic.sh`가 통과했다. 장치 입력 경로와 필기 모델은 유지했다. 전체 `./scripts/verify.sh`와 [실물 시험](device-checks.md)은 실행하지 않았다.
 
 #### P3 · 2026-12-27
 

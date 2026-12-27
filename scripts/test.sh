@@ -16,6 +16,9 @@ flags=(-std=c++17 -Wall -Wextra -Werror -Ifirmware/components)
 .build/ble-load
 "${CXX:-c++}" "${flags[@]}" firmware/tests/band.cpp -o .build/band
 .build/band
+"${CXX:-c++}" "${flags[@]}" firmware/tests/continuous_gesture.cpp -o .build/continuous-gesture
+.build/continuous-gesture
+"${CXX:-c++}" "${flags[@]}" -O2 tools/benchmark/gesture_gate.cpp -o .build/gesture-gate
 "${CXX:-c++}" "${flags[@]}" -Itools/simulator firmware/tests/emg.cpp -o .build/emg-test
 .build/emg-test
 "${CXX:-c++}" "${flags[@]}" -O2 tools/benchmark/segment.cpp -o .build/segment

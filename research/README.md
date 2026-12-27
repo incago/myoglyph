@@ -17,6 +17,8 @@ This is the experiment record. The test fixtures assign patterns to labels. Succ
 
 [Personalization and unseen gestures](uci-gestures.md) uses two recordings per person from UCI 481. The [grouped evaluation](../tools/benchmark/uci_rejection.py) calibrates rejection on 30 participants and evaluates six others in each fold. This offline benchmark measures static forearm gestures separately from the synthetic handwriting experiments.
 
+[Continuous gesture replay](uci-continuous.md) follows the full recording clock and measures duplicate commands, missed gestures, transitions and time to the first correct command. Unlabelled intervals are scored separately.
+
 ## Reproduce a controlled trial
 
 Run `./scripts/english.sh` from the project root. It generates 230 training segments, 92 evaluation segments and 46 replay segments in separate synthetic sessions. The same C++ classifier runs on the host and in firmware. Inspect the [generator](../firmware/components/diagnostics/stroke_fixture.hpp), [training algorithm](../tools/model_training/english.py) and [regression tests](../tests/test_english.py).

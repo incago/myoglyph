@@ -45,6 +45,22 @@ def transform(x, rest, metric):
     raise ValueError('unknown distance metric')
 
 
+def templates(train_y, train_x, hidden):
+    labels = np.array([k for k in range(1, 7) if k != hidden])
+    groups = [train_x[train_y == k] for k in labels]
+    if any(len(g) == 0 for g in groups):
+        raise ValueError('missing registered class')
+    return labels, groups, np.array([np.median(g, axis=0) for g in groups])
+
+
+def nearest(x, centers, labels, metric):
+    query = transform(x, centers[0], metric)
+    bank = transform(centers, centers[0], metric)
+    d = np.abs(query[:, None, :] - bank).sum(axis=2)
+    first, second = np.sort(d, axis=1)[:, :2].T
+    return np.column_stack((labels[d.argmin(axis=1)], first, second))
+
+
 def trials(records):
     users = sorted({u for u, _ in records})
     if not users or set(records) != {(u, s) for u in users for s in (1, 2)}:
@@ -58,33 +74,31 @@ def trials(records):
                     or values.shape != (len(labels), 8) or not np.isfinite(values).all()):
                 raise ValueError('invalid UCI features or missing class')
         for hidden in range(2, 7):
-            labels = np.array([k for k in range(1, 7) if k != hidden])
             # No part of the omitted class contributes to rest, centers or radii.
-            groups = [train_x[train_y == k] for k in labels]
-            centers = np.array([np.median(g, axis=0) for g in groups])
+            labels, groups, centers = templates(train_y, train_x, hidden)
             radii = np.array([1.5 * np.quantile(np.abs(g - c).sum(axis=1), .9)
                               for g, c in zip(groups, centers, strict=True)])
             baseline.append(predict(x, centers, labels, .15, radii))
             people.append(np.full(len(y), u))
             truth.append(np.where(y == hidden, 0, y))
             for name in METRICS:
-                query = transform(x, centers[0], name)
-                bank = transform(centers, centers[0], name)
-                d = np.abs(query[:, None, :] - bank).sum(axis=2)
-                first, second = np.sort(d, axis=1)[:, :2].T
-                best = labels[d.argmin(axis=1)]
-                distances[name].append(np.column_stack((best, first, second)))
+                distances[name].append(nearest(x, centers, labels, name))
     return Trials(np.concatenate(people), np.concatenate(truth), np.concatenate(baseline),
                   {name: np.concatenate(parts) for name, parts in distances.items()})
 
 
-def score(data, metric, exponent):
-    best, first, second = data.distances[metric].T
-    # Ties (including two identical centers) and rest never issue a command.
-    eligible = (best > 1) & (first < second)
+def rank(distances, exponent):
+    best, first, second = distances.T
+    eligible = first < second
     value = np.full(len(first), np.inf)
     value[eligible] = first[eligible] / second[eligible]**exponent
     return best.astype(int), value
+
+
+def score(data, metric, exponent):
+    best, value = rank(data.distances[metric], exponent)
+    value[best == 1] = np.inf  # Rest never issues a command.
+    return best, value
 
 
 def apply(data, policy):
