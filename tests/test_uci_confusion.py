@@ -91,6 +91,14 @@ class Correlation(unittest.TestCase):
         sessions = {(u, s): np.column_stack((t, x*u*1e-6, y))
                     for u in range(1, 7) for s in (1, 2)}
         result = evaluate(sessions, confusion=True)
+        extended = evaluate(sessions, wrist=True)
+        wrist = extended.pop('wrist')
+        self.assertEqual(wrist['comparisons']['corr995_to_wrist']['both'], 30)
+        self.assertEqual(extended['holdout']['wrist']['unseen_fired'], 0)
+        for key in ('all', 'holdout', 'users_by_clean_count'):
+            for mode in ('population_only', 'midpoint_only', 'wrist'):
+                del extended[key][mode]
+        self.assertEqual(result, extended)
         shuffled = evaluate(sessions, confusion=True, split_seed=481)
         self.assertEqual(shuffled['split_seed'], 481)
         order = np.random.default_rng(481).permutation(6)

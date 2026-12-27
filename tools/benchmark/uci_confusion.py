@@ -71,11 +71,12 @@ def verify(t, channels, ends, commands, bank, thresholds):
 
 
 class Confusion:
-    def __init__(self):
+    def __init__(self, bases=BASES, candidates=tuple(QUANTILES)):
+        self.bases, self.candidates = bases, candidates
         self.folds = []
-        self.paired = EarlyAnalysis(BASES, tuple(QUANTILES))
+        self.paired = EarlyAnalysis(bases, candidates)
         self.errors = {mode: {kind: Counter() for kind in ('unseen', 'wrong', 'holdout_wrong')}
-                       for mode in (*BASES, *QUANTILES)}
+                       for mode in (*bases, *candidates)}
         self.people = defaultdict(Counter)
         self.registered = defaultdict(set)
         self.omitted = {}
@@ -125,8 +126,8 @@ class Confusion:
                 if errors[kind].total() != totals[group][mode].get(key, 0):
                     raise ValueError('confusion count mismatch')
         paired = self.paired.report(totals['all'])
-        for base in BASES:
-            for mode in QUANTILES:
+        for base in self.bases:
+            for mode in self.candidates:
                 pair = paired['comparisons'][f'{base}_to_{mode}']
                 for name, sign in (('unseen', -1), ('clean', 1)):
                     pair[f'users_by_holdout_{name}_change'] = Counter(

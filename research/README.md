@@ -25,6 +25,8 @@ This is the experiment record. The test fixtures assign patterns to labels. Succ
 
 [Gesture confusion and rejection](uci-confusion.md) compares errors on the same recordings with and without each gesture registered. It tests a channel correlation check across participant splits.
 
+[Wrist flexion and ulnar deviation](uci-wrist.md) compares relative channel strength with personal and group references. It tracks mistaken commands and lost correct inputs separately for full and partial registration.
+
 ## Reproduce a controlled trial
 
 Run `./scripts/english.sh` from the project root. It generates 230 training segments, 92 evaluation segments and 46 replay segments in separate synthetic sessions. The same C++ classifier runs on the host and in firmware. Inspect the [generator](../firmware/components/diagnostics/stroke_fixture.hpp), [training algorithm](../tools/model_training/english.py) and [regression tests](../tests/test_english.py).
