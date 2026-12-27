@@ -2,6 +2,8 @@
 
 이 폴더의 문서와 명령은 ./ 기준이다. 진행 전 README.md와 development/status.md를 읽고 변경 후 진행 상태, 재현 명령과 실기기 대기 항목을 갱신한다.
 
+새 대화에서는 development/design.md와 development/device-checks.md, 최근 커밋과 미커밋 변경도 대조한다. 개발을 마칠 때 development/status.md 상단에 다음 작업과 완료 기준을 갱신한다. 주요 설계 결정은 development/design.md에 날짜·이유·영향·재검토 조건을 기록하고 제안과 채택을 구분한다. 실물 결과는 development/device-checks.md에 측정 환경과 함께 남긴다.
+
 - firmware/는 ESP-IDF 프로젝트다. 보드와 BLE에 종속되지 않는 로직은 firmware/components/에 두고 Mac 테스트와 같은 코드를 사용한다. 드라이버는 hardware/ 계층에 격리한다.
 - 호스트 도구는 tools/, 통합 테스트는 tests/, C++ 테스트는 firmware/tests/에 둔다. SDK는 .tools/, 결과는 .build/와 firmware/build/에 한정한다.
 - 최소 검증은 ./scripts/test.sh 이다. 장치 코드를 바꾸면 ./scripts/idf.sh build, 모델을 바꾸면 ./scripts/diagnostic.sh 도 실행한다. 기기 없이 flash나 monitor를 실행하지 않는다.

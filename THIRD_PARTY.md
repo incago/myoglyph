@@ -10,4 +10,6 @@ The project license applies to original MyoGlyph code. SDKs, Python packages and
 | [PyTorch](https://github.com/pytorch/pytorch/blob/v2.10.0/LICENSE), [NumPy](https://github.com/numpy/numpy/blob/v2.4.2/LICENSE.txt) and [meta-neural-py](https://pypi.org/project/meta-neural-py/0.1.0a1/) | Separate local training and optional sensor dependencies. |
 | [Generic Neuromotor Interface](https://github.com/facebookresearch/generic-neuromotor-interface/blob/4fdef8fa6b9f95528ff600c4c55943ae481fa2a4/LICENSE) | Research reference only. No upstream code, datasets or weights included. |
 
+The optional [gesture benchmark](research/uci-gestures.md) uses Krilova et al. (2018), [EMG Data for Gestures](https://doi.org/10.24432/C5ZP5C), UCI, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It computes features and aggregate comparisons locally. The dataset is not bundled.
+
 See [design references](development/design.md) for the versions and other works consulted. Before distributing compiled firmware, review the linked SDK components and include all applicable license texts, attribution and notices for the specific build.

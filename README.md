@@ -5,7 +5,19 @@
 [![Build and tests](https://github.com/incago/myoglyph/actions/workflows/esp32.yml/badge.svg)](https://github.com/incago/myoglyph/actions/workflows/esp32.yml)
 [한국어 안내](README.ko.md) · [Language support](languages/README.md) · [Development](development/README.md) · [Research](research/README.md)
 
-MyoGlyph is an open-source project exploring how to turn wrist muscle activity into typing and gestures. The goal is to write on a desk or move your fingers and control a phone or computer through a small Bluetooth keyboard and mouse bridge. A Mac handles training and setup. The intended everyday workflow runs recognition on the bridge, without a companion app or cloud service.
+## Why MyoGlyph?
+
+**I started MyoGlyph because I wanted to use the Meta Neural Band across apps on my iPhone and smart TV, just like a Bluetooth keyboard.**
+
+On a Mac, Linux computer or Android device, compatible software such as [Kinesis](https://github.com/callbacked/kinesis) for macOS or [Air Gestures](https://band.896.ro/) for Linux and Android can interpret band gestures directly. With that software, you don't need an extra device.
+
+What if the device you want to control accepts a Bluetooth keyboard but has no software to translate the band's signals into system-wide input? That's where a separate bridge comes in. **MyoGlyph runs on an M5Stack StickS3 (ESP32-S3)** and aims to turn gestures and handwriting into standard Bluetooth Human Interface Device (HID) reports. The receiving device only needs to support the relevant keyboard or mouse functions.
+
+**Planned setup** · No MyoGlyph app required on the receiving device.
+
+![Meta Neural Band sends muscle signals and gestures to a StickS3 running MyoGlyph, which converts them into Bluetooth HID input for an iPhone or compatible smart TV.](docs/images/myoglyph-bridge.svg)
+
+The goal is to write on a desk to enter a search term on a TV or use a finger gesture to scroll on a phone. A Mac handles training and setup. Everyday recognition would run locally on the bridge without a cloud service.
 
 > **Pre-hardware prototype.** You can train a model on synthetic signals, inspect its predictions and try an offline simulator today. The StickS3 firmware builds, but the band probe closes the channel after testing it. Live band authentication, sensor subscriptions and end-to-end wireless typing remain open. No human handwriting accuracy or battery life has been measured.
 
