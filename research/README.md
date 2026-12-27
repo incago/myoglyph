@@ -15,7 +15,7 @@ This is the experiment record. The test fixtures assign patterns to labels. Succ
 
 ## Public recordings
 
-[Personalization and unseen gestures](uci-gestures.md) uses two recordings per person from UCI 481. This offline benchmark measures static forearm gestures separately from the synthetic handwriting experiments.
+[Personalization and unseen gestures](uci-gestures.md) uses two recordings per person from UCI 481. The [grouped evaluation](../tools/benchmark/uci_rejection.py) calibrates rejection on 30 participants and evaluates six others in each fold. This offline benchmark measures static forearm gestures separately from the synthetic handwriting experiments.
 
 ## Reproduce a controlled trial
 
