@@ -140,7 +140,6 @@ extern "C" void app_main() {
     settings(c.mapping,false);
     // A local button exercise only. No route from these samples to Wireless.
 #ifdef MYOGLYPH_KO
-    constexpr auto testKeys=U"ㅎㅏㄴㄱㅡㄹ";
     constexpr auto hint="Set Korean 2-set first";
     constexpr std::u32string_view lesson=U"ㅎㅏㄴㄱㅡㄹ Mac2 ㅈㅗㅎㅇㅏ!";
     hangul::Draft practice;
@@ -149,7 +148,6 @@ extern "C" void app_main() {
     constexpr std::u32string_view example=U"전통 시잔";
     unsigned reviewStep=0;
 #else
-    constexpr auto testKeys=U"123456";
     constexpr auto hint="Check number row";
 #endif
     Backlight light;
@@ -157,7 +155,7 @@ extern "C" void app_main() {
     console.init(light);
     BatterySchedule battery;
     uint32_t paint=0, lastStats=0;
-    unsigned selection=0, count=0, test=0;
+    unsigned selection=0, test=0;
     const char *notice="Ready";
 #ifdef GLASS5IDE_MOCK_CNN
     // Synthetic checks only, before arming. No output to Controller or HID.
@@ -201,15 +199,14 @@ extern "C" void app_main() {
         if(guard.stalled(now)) {
             c.disable();
             consume=true;
-            count=0;
             notice="Loop delay / input off";
         }
         c.tick(now);
         auto &a=M5.BtnA, &b=M5.BtnB;
         bool pressed=a.isPressed() || b.isPressed();
         if(light.update(now,pressed,console.open || c.armed() || s.pin || s.pairing || band_busy(s.band) || s.band==BAND_CONFIRM)) consume=true;
-        if(b.wasPressed() && c.armed()) {
-            c.disable(); consume=true; notice="Stopped";
+        if(b.wasPressed() && c.stopIfArmed()) {
+            consume=true; notice="Stopped";
         }
         if(a.isPressed() && b.isPressed()) { c.disable(); consume=true; }
         if(!consume && !s.pin) {
@@ -218,7 +215,7 @@ extern "C" void app_main() {
 #ifdef MYOGLYPH_KO
                 practice.clear(); reviewStep=0;
 #endif
-                notice="Input off"; count=0; test=0;
+                notice="Input off"; test=0;
             } else if(c.mode==Mode::Standby) {
                 if(a.wasHold()) notice=radio_pair()?"Pair unavailable":"HID visible for 60s";
                 if(b.wasHold()) notice=radio_probe(s.band==BAND_CONFIRM)?"Probe unavailable":"Band test / input off";
@@ -253,13 +250,11 @@ extern "C" void app_main() {
                     test=(test+1)%std::size(actions);
                     notice="Input off";
                 } else if(a.wasHold()) {
-                    if(c.armed()) { c.disable(); notice="Stopped"; }
-                    else { count=0; notice=c.arm(now)?(test?"Check target app":hint):"Connect keyboard first"; }
+                    if(c.stopIfArmed()) notice="Stopped";
+                    else notice=c.arm(now)?(test?"Check target app":hint):"Connect keyboard first";
                 } else if(a.wasClicked() && c.armed()) {
                     if(test) notice=c.testAction(test,now)?"Report sent":"Check subscription";
-                    else if(c.testKey(testKeys[count],now) && ++count==6) {
-                        c.disable(); notice="Test finished";
-                    }
+                    else if(c.nextTestKey(now) && !c.armed()) notice="Test finished";
                 }
             }
         }
@@ -320,7 +315,7 @@ extern "C" void app_main() {
             const bool sample=debug && (!painted || !previous.brightness ||
                 previous.mode!=Mode::Debug || now-lastStats>=1000);
             if(sample) lastStats=now;
-            stick::View view{c.mode,s,charge,c.armed(),light.brightness(),count,test,
+            stick::View view{c.mode,s,charge,c.armed(),light.brightness(),c.testSteps(),test,
                 sample?unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)/1024):previous.heapKB,
                 sample?unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)/1024):previous.ramKB,
                 sample?unsigned(uxTaskGetStackHighWaterMark(nullptr)):previous.stack,c.sent,c.errors,

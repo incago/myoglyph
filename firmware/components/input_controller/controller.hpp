@@ -13,6 +13,12 @@ class Controller {
     Sink &out;
     bool armed_=false, seen=false;
     uint8_t subscriptions=0;
+#ifdef MYOGLYPH_BASE
+    static constexpr std::u32string_view testKeys=U"123456";
+#else
+    static constexpr std::u32string_view testKeys=U"ㅎㅏㄴㄱㅡㄹ";
+#endif
+    unsigned testSteps_=0;
     uint32_t last=0, enabledAt=0, armedEpoch=0;
     hangul::Draft draft_;
     input::Editor editor;
@@ -68,7 +74,13 @@ public:
         layout=waiting=input::Language::Unknown;
         editor={};
     }
-    void disable() { armed_=false; seen=false; cancel(); }
+    void disable() { armed_=false; seen=false; testSteps_=0; cancel(); }
+    // Consume the stop press before B can change modes or select an action.
+    bool stopIfArmed() {
+        if(!armed_) return false;
+        disable();
+        return true;
+    }
     void setMode(Mode next) { disable(); mode=next; }
     void host(uint8_t encryptedSubscriptions) {
         if (subscriptions != encryptedSubscriptions) disable();
@@ -87,7 +99,8 @@ public:
             ++stalls;
             disable();
         }
-        if ((mode!=Mode::KeyTest && (!band.ready() || armedEpoch!=band.epoch)) || now-enabledAt>=30000u) disable();
+        if ((mode!=Mode::KeyTest && (!band.ready() || armedEpoch!=band.epoch)) ||
+            (armed_ && now-enabledAt>=30000u)) disable();
         band.tick(now);
     }
     bool event(uint32_t epoch, size_t gesture, uint32_t captured, uint32_t now) {
@@ -214,15 +227,15 @@ public:
         disable();
         return ok;
     }
-    bool testKey(char32_t c, uint32_t now) {
+    unsigned testSteps() const { return testSteps_; }
+    bool nextTestKey(uint32_t now) {
         tick(now);
-        if (mode!=Mode::KeyTest) return false;
-#ifdef MYOGLYPH_BASE
-        return input::digit(c) && emit(input::ascii(c));
-#else
-        auto seq=encode(c);
-        return !seq.second.id && emit(seq.first);
-#endif
+        if(mode!=Mode::KeyTest || !armed_ || testSteps_>=testKeys.size()) return false;
+        if(!emit(input::stroke(testKeys[testSteps_]))) return false;
+        const unsigned completed=testSteps_+1;
+        if(completed==testKeys.size()) disable();
+        testSteps_=completed; // Show 6/6 after locking. arm() always starts at zero.
+        return true;
     }
 };
 }

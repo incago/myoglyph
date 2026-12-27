@@ -59,6 +59,28 @@ assert.equal(w.state(3),5);
 assert.equal(w.state(1),0);
 console.log('PASS · WASM ABI, 30s lock, wake, reconnect, duplicate, missing signal and safe modes');
 
+w.reset();
+w.mode(5);
+assert.equal(w.button(0,1),1);
+assert.equal(w.button(0,0),1);
+assert.equal(w.button(1,0),1);
+assert.equal(w.state(0),5);
+assert.equal(w.state(1),0);
+assert.equal(w.state(8),0);
+assert.equal(drain().length,20);
+assert.equal(w.button(0,1),1);
+w.tick(29999,0);
+for(const usage of [10,14,22,21,16,9]) {
+    assert.equal(w.button(0,0),1);
+    assert.deepEqual(drain(),[1,8,0,0,usage,0,0,0,0,0, 1,8,0,0,0,0,0,0,0,0]);
+}
+w.tick(30000,0);
+assert.equal(w.state(8),6);
+assert.equal(w.state(1),0);
+assert.equal(w.button(0,0),0);
+assert.deepEqual(drain(),[]);
+console.log('PASS · Key test stop, Korean restart, six pairs and automatic lock');
+
 // Reconstruct from HID bytes using the independent virtual phone keyboard.
 const phone=require('./hangul.js');
 function preview(){

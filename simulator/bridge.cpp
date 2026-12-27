@@ -38,7 +38,7 @@ Controller ctl(trace);
 VirtualBand mock(ctl);
 Backlight light;
 uint32_t now, enabledAt;
-unsigned selected, step, trial, failures;
+unsigned selected, trial, failures;
 Mapping saved;
 const Cnn model(trained);
 Portable personal;
@@ -53,7 +53,6 @@ void forgetSlots() {
 uint8_t modelBytes[Portable::limit];
 bool enable() {
     enabledAt=now;
-    step=0;
     return ctl.arm(now);
 }
 }
@@ -115,7 +114,7 @@ API(reset)() {
     trace.fail=false;
     saved=Mapping{};
     light={};
-    now=selected=step=trial=failures=0;
+    now=selected=trial=failures=0;
     mock.connect(now);
     ctl.host(7);
     ctl.setMode(Mode::Writing);
@@ -140,7 +139,7 @@ API(state)(int field) {
         case 5:return ctl.errors;
         case 6:return ctl.armed()?30000-(now-enabledAt):0;
         case 7:return selected;
-        case 8:return step;
+        case 8:return ctl.testSteps();
         case 9:return trial;
         case 10:return light.asleep;
         case 11:return ctl.band.epoch;
@@ -158,7 +157,7 @@ API(state)(int field) {
 }
 API(mode)(unsigned m) {
     if(m>=std::size(modes)) return 0;
-    ctl.setMode(Mode(m)); trial=step=0; return 1;
+    ctl.setMode(Mode(m)); trial=0; return 1;
 }
 API(arm)(int on) {
     if(!on) { ctl.disable(); return 1; }
@@ -223,16 +222,14 @@ API(reports)() { return trace.size; }
 API(consume)() { trace.size=0; return int(uintptr_t(trace.reports)); }
 static_assert(sizeof(Report)==10);
 API(button)(int side,int held) {
-    if(side && ctl.armed()) return arm(0);
+    if(side && ctl.stopIfArmed()) return 1;
     if(side && !held) return mode((unsigned(ctl.mode)+1)%std::size(modes));
     if(ctl.mode==Mode::Standby && held) return link(!side,1);
     if(ctl.mode==Mode::KeyTest) {
         if(side) { trial=(trial+1)%std::size(actions); return 1; }
         if(held) return arm(!ctl.armed());
         if(trial) return ctl.testAction(trial,now);
-        if(!ctl.armed() || step>=6 || !ctl.testKey(U"ㅎㅏㄴㄱㅡㄹ"[step],now)) return 0;
-        if(++step==6) ctl.disable();
-        return 1;
+        return ctl.nextTestKey(now);
     }
     if(ctl.mode==Mode::Gesture) {
         if(side) saved=ctl.mapping;

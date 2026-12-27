@@ -27,7 +27,7 @@ void safety() {
     c.host(7);
     for(auto m:{Mode::Training,Mode::Debug,Mode::Standby}) {
         c.setMode(m);
-        assert(!c.arm(0) && !c.event(e,0,0,0) && !c.write(U'ㄱ',e,0,true) && !c.testKey(U'ㄴ',0));
+        assert(!c.arm(0) && !c.event(e,0,0,0) && !c.write(U'ㄱ',e,0,true) && !c.nextTestKey(0));
     }
     c.setMode(Mode::Gesture); assert(c.arm(10));
     assert(!c.event(e,0,9,10) && !c.event(e,0,10,211));
@@ -45,11 +45,11 @@ void safety() {
     assert(!c.write(U'ㅘ',c.band.epoch,31001,false));
     assert(c.write(U'ㅘ',c.band.epoch,31002,true) && hid.trace.size()==10);
     c.setMode(Mode::KeyTest); assert(c.arm(32000));
-    hid.fail=12; assert(!c.testKey(U'ㄱ',32001) && !c.armed() && c.errors==1);
+    hid.fail=12; assert(!c.nextTestKey(32001) && !c.armed() && c.errors==1);
     c.host(7); assert(c.arm(32500)); assert(c.testAction(10,32501));
     assert(!c.armed() && hid.trace[12].id==2);
     assert(c.arm(33000)); hid.fail=15;
-    assert(!c.testKey(U'ㄱ',33001) && !c.armed() && hid.trace.size()==16);
+    assert(!c.nextTestKey(33001) && !c.armed() && hid.trace.size()==16);
 }
 void routing() {
     constexpr int usage[]={10,14,22,21,16,9};
