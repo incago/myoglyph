@@ -105,11 +105,11 @@ class Pair:
 
 
 class EarlyAnalysis:
-    def __init__(self):
+    def __init__(self, baselines=BASELINES, guards=GUARDS):
         self.boundaries = {mode: defaultdict(lambda: defaultdict(Counter))
-                           for mode in BASELINES + GUARDS}
+                           for mode in baselines + guards}
         self.fast = Counter()
-        self.pairs = {(base, mode): Pair() for base, mode in product(BASELINES, GUARDS)}
+        self.pairs = {(base, mode): Pair() for base, mode in product(baselines, guards)}
 
     def add(self, t, labels, ends, events):
         session = {}

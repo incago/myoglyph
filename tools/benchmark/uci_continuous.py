@@ -9,6 +9,7 @@ import numpy as np
 
 from .uci_gestures import read_archive, windows
 from .uci_early import EarlyAnalysis, GUARDS
+from .uci_confusion import Confusion, QUANTILES, calibration_distances, cutoffs, registration, verify
 from .uci_latency import Comparison, evidence
 from .uci_rejection import GOALS, calibrate, nearest, rank, templates, trials
 
@@ -130,16 +131,25 @@ def summarize(totals, delays):
                 p95_ms=int(np.quantile(delays, .95, method='higher')) if delays else None)
 
 
-def evaluate(sessions, goal=70, *, latency=False, early=False):
-    # Reproduce P3 calibration separately for each held group. No new threshold search.
+def evaluate(sessions, goal=70, *, latency=False, early=False, confusion=False, split_seed=None):
+    # Reproduce P3 calibration separately for each held group.
     records = {key: windows(a, WINDOW_MS) for key, a in sessions.items()}
     static = trials(records)
     users = np.unique(static.user)
+    if split_seed is not None:
+        # Shuffle whole people before any P3 or P7 calibration, never individual windows.
+        users = np.random.default_rng(split_seed).permutation(users)
+    early = early or confusion
     latency = latency or early
     modes = MODES + EXPERIMENTS if latency else MODES
     if early:
         modes += GUARDS
         analysis = EarlyAnalysis()
+    if confusion:
+        modes += tuple(QUANTILES)
+        audit = Confusion()
+        banks = {u: registration(sessions[u, 1]) for u in users}
+        calibration = {u: calibration_distances(sessions[u, 2], banks[u]) for u in users}
     comparison = Comparison() if latency else None
     totals = {(group, mode): (Counter(), []) for group in ('all', 'holdout') for mode in modes}
     clean_histogram = {mode: Counter() for mode in modes}
@@ -149,6 +159,8 @@ def evaluate(sessions, goal=70, *, latency=False, early=False):
         held = users[i::6]
         policy = calibrate(static.subset(~np.isin(static.user, held)), goal)
         decisions.append(vars(policy))
+        if confusion:
+            thresholds = cutoffs(calibration, held)
         for u in held:
             data = sessions[u, 2]
             t = data[:, 0].astype(np.int64)
@@ -159,6 +171,11 @@ def evaluate(sessions, goal=70, *, latency=False, early=False):
                 if latency:
                     pred, support = classify(x, valid, records[u, 1], hidden, policy, latency=True)
                     results, states = replay(ends, pred, support, early=early)
+                    if confusion:
+                        bank = {k: ref for k, ref in banks[u].items() if k != hidden}
+                        results.update(verify(t, data[:, 1:9], ends, results['guarded'], bank, thresholds))
+                        if hidden is None:
+                            audit.paired.add(t, data[:, -1], ends, results)
                     if hidden is None:
                         comparison.add(t, data[:, -1], ends, pred, results, states)
                         if early:
@@ -167,19 +184,27 @@ def evaluate(sessions, goal=70, *, latency=False, early=False):
                     results = replay(ends, classify(x, valid, records[u, 1], hidden, policy))
                 for mode, events in results.items():
                     counts, delays = score_runs(t, data[:, -1], ends, events, hidden)
+                    if confusion:
+                        audit.score(u, hidden, mode, t, data[:, -1], ends, events, counts)
                     if hidden is None:
                         clean_histogram[mode][counts['clean']] += 1
                     aggregate, times = totals['all' if hidden is None else 'holdout', mode]
                     aggregate.update(counts)
                     times.extend(delays)
+        if confusion:
+            audit.finish_fold(held, thresholds)
     report = dict(window_ms=WINDOW_MS, hop_ms=HOP_MS, calibration_goal=goal, steps=steps, invalid=invalid,
                   policies=decisions, users_by_clean_count=clean_histogram)
+    if split_seed is not None:
+        report['split_seed'] = split_seed
     for group in ('all', 'holdout'):
         report[group] = {mode: summarize(*totals[group, mode]) for mode in modes}
     if latency:
         report['comparison'] = comparison.report(report['all'])
     if early:
         report['early'] = analysis.report(report['all'])
+    if confusion:
+        report['confusion'] = audit.report(report)
     return report
 
 
@@ -189,10 +214,15 @@ def main():
     parser.add_argument('--goal', type=int, choices=GOALS, default=70, help='P3 calibration target')
     parser.add_argument('--latency', action='store_true', help='compare P4 and P5 on identical runs')
     parser.add_argument('--early', action='store_true', help='include latency, gap analysis and P6 guards')
+    parser.add_argument('--confusion', action='store_true', help='compare P7 correlation vetoes and error pairs')
+    parser.add_argument('--split-seed', type=int, help='shuffle participants before six-fold calibration')
     args = parser.parse_args()
+    if args.split_seed is not None and args.split_seed < 0:
+        parser.error('--split-seed must be nonnegative')
     if not GATE.is_file():
         parser.error('run ./scripts/test.sh first to build the C++ gate')
-    report = evaluate(read_archive(args.archive), args.goal, latency=args.latency, early=args.early)
+    report = evaluate(read_archive(args.archive), args.goal, latency=args.latency, early=args.early,
+                      confusion=args.confusion, split_seed=args.split_seed)
     print(json.dumps(report, indent=2, allow_nan=False))
 
 
