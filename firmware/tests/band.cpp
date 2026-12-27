@@ -179,6 +179,168 @@ static void integration() {
     assert(!mock.samples(adc,31,4400,features) && mock.stream.stats.emgGaps==1);
     assert(out.sent==18);
 }
+// Exercise the same session and controller as the simulator. No radio sink.
+struct Pipeline final: Sink, Listener {
+    std::vector<Report> reports;
+    unsigned failAt=0, samples=0;
+    Controller ctl{*this};
+    BandLink &link=ctl.band;
+    InputSession session{ctl,*this};
+    Pipeline() { ctl.host(7); ctl.setMode(Mode::Gesture); }
+    bool send(const Report &r) override {
+        reports.push_back(r);
+        return reports.size()!=failAt;
+    }
+    void emg(const Packet&) override { ++samples; }
+    bool feed(const Buffer &b,uint32_t now) {
+        return session.receive(link.epoch,{b.data(),b.size()},now);
+    }
+    void connect(uint32_t now) {
+        if(link.stage!=Stage::Scanning) link.scan();
+        assert(link.found() && link.select(true) && link.connected(link.epoch));
+        assert(!session.begin(link.epoch,now).size && !feed(ack,now) && !ctl.arm(now));
+    }
+    void subscribe(uint32_t now) {
+        connect(now);
+        assert(link.authenticated(link.epoch,true));
+        assert(session.begin(link.epoch,now,{2048,8,16,16,0}).size);
+        assert(!ctl.arm(now) && feed(tap,now) && !session.queued());
+    }
+    void ready(uint32_t now=0) {
+        subscribe(now);
+        assert(feed(ack,now) && link.ready() && !ctl.armed());
+        assert(ctl.arm(now));
+    }
+};
+static Buffer button(uint8_t seq,uint8_t finger=2) {
+    auto bytes=tap;
+    bytes[9]=bytes[11]=seq;
+    bytes[13]=finger;
+    return bytes;
+}
+static void admission() {
+    Pipeline p;
+    p.connect(0);
+    assert(!p.link.authenticated(p.link.epoch,false));
+    assert(!p.feed(ack,1) && !p.ctl.arm(1) && p.link.stage==Stage::Blocked);
+    p.subscribe(10);
+    auto denied=ack;
+    denied[11]=0;
+    append(denied,tap);
+    assert(!p.feed(denied,11) && !p.ctl.arm(11) && p.link.stage==Stage::Blocked);
+    p.subscribe(20);
+    assert(p.session.poll(p.link.epoch,3019));
+    assert(!p.session.poll(p.link.epoch,3020) && p.link.stage==Stage::Retry);
+    assert(p.link.tick(4020));
+    p.ready(4020);
+    const auto id=p.link.epoch;
+    assert(p.feed(tap,4030) && p.session.queued()==1 && p.reports.empty());
+    p.session.revoke(id);
+    assert(!p.ctl.armed() && !p.session.queued() && p.link.stage==Stage::Blocked);
+    assert(!p.session.pump(id,4040) && !p.feed(tap,4040) && !p.ctl.arm(4040));
+    assert(!p.link.tick(90000) && p.reports.empty());
+}
+static void faults() {
+    for(auto bad:std::vector<Buffer>{{4,0,0,1},{0x80,4,0,5,3,0,192,1}}) {
+        Pipeline p;
+        p.ready();
+        Buffer combined=tap;
+        append(combined,bad); // a valid prefix must not send before the error
+        assert(!p.feed(combined,1) && p.link.stage==Stage::Blocked);
+        assert(!p.session.queued() && !p.ctl.armed() && p.reports.empty());
+    }
+    // Crossing an arm boundary must never hide a subscription rejection.
+    {
+        Pipeline p;
+        p.ready();
+        assert(p.feed({0x80,4,0,5},1) && p.ctl.arm(1));
+        assert(!p.feed({3,0,192,1},1) && !p.ctl.armed() && p.link.stage==Stage::Blocked);
+    }
+    Pipeline p;
+    p.ready(UINT32_MAX-500);
+    assert(p.feed(tap,UINT32_MAX-400) && p.feed({0x80,12},UINT32_MAX-399));
+    auto id=p.link.epoch;
+    assert(p.session.poll(id,599));
+    assert(!p.session.poll(id,600) && p.link.stage==Stage::Retry);
+    assert(!p.session.queued() && !p.ctl.armed() && p.reports.empty());
+    assert(p.link.tick(1600));
+    p.ready(1600);
+    id=p.link.epoch;
+    assert(p.feed(tap,1610) && p.feed(button(2,3),1710));
+    p.failAt=2; // release fails while a second gesture is queued
+    assert(!p.session.pump(id,1710) && !p.ctl.armed() && !p.session.queued());
+    assert(p.ctl.errors==1 && !p.session.pump(id,1711) && p.reports.size()==2);
+}
+static void fifo() {
+    Pipeline p;
+    p.ready();
+    auto id=p.link.epoch;
+    for(unsigned i=1;i<=InputSession::capacity;i++) assert(p.feed(button(i),10));
+    assert(p.session.queued()==InputSession::capacity && p.reports.empty());
+    assert(!p.feed(button(InputSession::capacity+1),10));
+    assert(p.session.overflows==1 && !p.session.queued() && !p.ctl.armed());
+    assert(!p.session.pump(id,10) && p.reports.empty());
+    assert(p.ctl.arm(10) && !p.session.pump(id,10));
+    assert(p.feed(button(20),20) && p.feed(button(20),20));
+    assert(p.feed(button(21,3),120) && p.session.queued()==2 && p.reports.empty());
+    assert(p.session.pump(id,120) && p.session.pump(id,120));
+    assert(p.reports.size()==4 && p.reports[0].data==key(44).data &&
+           p.reports[2].data==key(42).data && p.reports[1].data==key(0).data &&
+           p.reports[3].data==key(0).data);
+    assert(p.feed(button(22),300) && !p.session.pump(id,501)); // over 200 ms old
+    assert(p.feed(button(23),600));
+    p.ctl.host(0);
+    p.ctl.host(7);
+    assert(!p.ctl.armed() && p.ctl.arm(600) && !p.session.pump(id,600));
+    assert(p.feed(button(24),30599) && !p.session.pump(id,30600));
+    assert(!p.ctl.armed() && !p.session.queued() && p.reports.size()==4);
+}
+static void boundaries() {
+    for(size_t cut=1;cut<tap.size();++cut) {
+        Pipeline p;
+        p.ready();
+        auto id=p.link.epoch;
+        assert(p.session.receive(id,{tap.data(),cut},1));
+        assert(p.ctl.stopIfArmed() && p.ctl.arm(1));
+        Buffer rest(tap.begin()+cut,tap.end());
+        append(rest,button(2,3));
+        assert(p.feed(rest,1) && p.session.queued()==1);
+        assert(p.session.pump(id,1) && p.reports.size()==2 && p.reports[0].data==key(42).data);
+    }
+    Pipeline p;
+    p.ready();
+    auto old=p.link.epoch;
+    assert(p.feed(tap,10) && p.feed({0x80,12},11));
+    p.session.lost(old,12);
+    assert(!p.session.queued() && !p.ctl.armed() && p.link.tick(1012));
+    p.subscribe(1012);
+    assert(p.feed(ack,1013) && !p.ctl.armed() && p.feed(tap,1013));
+    assert(!p.session.queued() && p.ctl.arm(1013));
+    assert(p.feed(button(2),1014));
+    p.session.lost(old,1015);
+    p.session.revoke(old);
+    assert(!p.session.receive(old,{tap.data(),tap.size()},1015) && !p.session.pump(old,1015));
+    assert(p.link.ready() && p.ctl.armed() && p.session.queued()==1 && p.reports.empty());
+    assert(p.session.pump(p.link.epoch,1015) && p.reports.size()==2);
+}
+static void writingLock() {
+    Pipeline p;
+    p.ctl.setMode(Mode::Writing);
+    p.ready();
+    const auto id=p.link.epoch;
+    Buffer raw={0x81,11,0,14,2,0,2,10,8,1,16,1,26,128,2};
+    raw.resize(271);
+    assert(p.session.receive(id,{raw.data(),10},1) && p.ctl.arm(1));
+    assert(p.session.receive(id,{raw.data()+10,raw.size()-10},1) && !p.samples);
+    assert(p.feed(raw,1) && !p.samples); // replay of discarded sequence
+    raw[9]=raw[11]=2;
+    assert(p.feed(raw,1) && p.samples==1);
+    assert(p.ctl.edit(U'한',id,2) && p.ctl.confirm(id,2) && p.ctl.pending()==3);
+    p.session.revoke(id);
+    assert(!p.ctl.draft().size() && !p.ctl.pending() && !p.ctl.armed());
+    raw[9]=raw[11]=3;
+    assert(!p.feed(raw,3) && p.samples==1 && !p.ctl.sendNext(3) && p.reports.empty());
+}
 int main() {
     for(unsigned i=0;i<256;i++) {
         uint8_t p[]={uint8_t(i),0};
@@ -188,5 +350,7 @@ int main() {
     }
     assert(bandSelfTest());
     framing(); adverse(); sensors(); integration();
+    admission(); faults(); fifo(); boundaries(); writingLock();
+    std::puts("PASS  DataX input queue / trust / overflow / stale arm and epoch / draft lock");
     std::puts("PASS  PSM / DataX / subscription / gestures / EMG / IMU / battery / stale sessions");
 }

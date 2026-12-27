@@ -47,7 +47,7 @@ int main() {
         if(cmd=="connect" || cmd=="reject") {
             c.host(7);
             if(!band.connect(clock,cmd=="connect")) std::cout<<"Subscription blocked\n";
-        } else if(cmd=="drop") c.band.lost(clock);
+        } else if(cmd=="drop") band.stream.lost(c.band.epoch,clock);
         else if(cmd=="host-off") c.host(0);
         else if(cmd=="mode" && arg.size()==1 && arg[0]>='0' && arg[0]<='5') c.setMode(Mode(arg[0]-'0'));
         else if(cmd=="arm") c.arm(clock);

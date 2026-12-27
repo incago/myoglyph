@@ -42,7 +42,8 @@ public:
         std::memset(buffer,0,sizeof(buffer));
         used=count=0;
     }
-    bool expired(uint32_t now) const { return used && now-started>=1000; }
+    bool partial() const { return used!=0; }
+    bool expired(uint32_t now) const { return partial() && now-started>=1000; }
     // Abort the session on false. Never search for another header in invalid bytes.
     template<class Handler>
     bool feed(Bytes chunk,uint32_t now,Handler handler) {

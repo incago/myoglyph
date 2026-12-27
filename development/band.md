@@ -44,4 +44,23 @@ node simulator/browser-test.cjs
 4. 자이로는 부호 있는 16비트 3축, 자세는 제곱합 0.9~1.1인 유한한 float 4개를 읽는다. 배터리는 별도 질의 응답에서 0~100%를 읽는다. 웹 배터리 슬라이더는 독립적인 가상 값이다. EMG는 2,048Hz, 8채널, 16비트, 한 배치 16표본, 인코딩 0만 허용한다.
 5. 수신이 없을 때도 호출자가 `poll`을 주기적으로 호출해야 구독 대기 3초, 미완성 프레임 1초 제한이 적용된다. [BandLink](../firmware/components/neural_band/link.hpp)는 일시 장애에 1·2·4·8·16초 간격으로 재시도를 예약한다. 인증·구독 거절은 차단 상태로 남는다. 재연결 후에는 다시 활성화해야 한다. [반복 단절과 장애 복구](recovery.md)에서 재시도 횟수와 시간 제한을 확인한다.
 
+## 제스처 수신과 입력 잠금
+
+[InputSession](../firmware/components/input_controller/band_session.hpp)은 제어기와 같은 태스크에서 실행한다. 현재 [가상 밴드](../tools/simulator/virtual_band.hpp)가 사용한다. 보드의 BLE 콜백에서 이 객체를 직접 호출하지 않는다. 실제 통신 계층에서 인증을 마친 데이터를 세션 번호와 함께 제어 태스크로 넘기는 작업은 남아 있다.
+
+1. 신뢰가 확인된 연결의 `Subscribing` 단계에서 `begin`으로 요청을 만든다. 성공 응답 전에는 제스처를 무시한다. 구독이 완료돼도 사용자가 직접 활성화해야 한다.
+2. `receive`는 제스처를 도착 순서대로 최대 8개 보관한다. EMG는 기존 센서 처리기로 전달한다. 한 번의 수신에서 정상 제스처 뒤에 손상된 프레임이나 거절 응답이 발견되면 앞선 제스처까지 폐기한다.
+3. 입력 중단과 연결 상태를 먼저 처리하고 `pump`로 제스처 한 개를 꺼낸다. 입력 활성화 회차와 세션이 일치해야 한다. 지연은 첫 조각의 수신 시각부터 계산하며 200 ms를 넘으면 해당 제스처를 거부한다. 수신이 없을 때도 `poll`을 호출한다.
+4. 아홉 번째 제스처가 들어오면 대기열과 초안·미전송 키를 비우고 잠근다. 구독은 유지되지만 다시 활성화해야 한다. 일시 단절은 `lost`, 신뢰 상실은 `revoke`로 처리한다. 둘 다 수신을 닫으며 신뢰 상실 시 자동 재시도를 차단한다. 이전 세션의 지연된 호출은 새 연결에 영향을 주지 않는다.
+
+[호스트 회귀 시험](../firmware/tests/band.cpp)은 `./scripts/test.sh`에 포함된다. 메모리 검사까지 실행하려면 저장소 루트에서 다음을 실행한다.
+
+```sh
+mkdir -p .build
+c++ -std=c++17 -Wall -Wextra -Werror -Ifirmware/components \
+  -fsanitize=address,undefined -fno-sanitize-recover=all \
+  firmware/tests/band.cpp -o .build/band-san
+.build/band-san
+```
+
 메시지 형식은 [선행 구현과 공개 자료](design.md)를 대조했다. 다른 프로젝트의 런타임이나 SDK를 연결하지 않는다. [호스트 테스트](../firmware/tests/band.cpp)는 합성 바이트를 사용한다. 실제 펌웨어별 채널·순번 규칙, 프레임 한도와 시간 제한의 적합성은 미확인이다.

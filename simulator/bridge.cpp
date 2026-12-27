@@ -177,7 +177,7 @@ API(rejectSubscription)() { return !mock.connect(now,false); }
 API(drop)(unsigned misses) {
     if(!ctl.band.ready() || misses>BandLink::maxRetries) return 0;
     failures=misses;
-    ctl.disable(); ctl.band.lost(now); return 1;
+    mock.stream.lost(ctl.band.epoch,now); return 1;
 }
 API(mapping)(unsigned i, unsigned a) {
     if(i>=names.size()) return -1;

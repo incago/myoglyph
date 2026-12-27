@@ -6,17 +6,27 @@
 
 **현재 경계**는 실물 밴드 수신이다. [채널 진단](../firmware/components/hardware/band_probe.c)은 CoC 개설을 시험한 뒤 연결을 닫는다. 보드의 Gesture는 매핑 편집, Writing은 기본판 입력 차단 또는 한국어판 화면 연습까지다. 밴드 인증·구독부터 실제 HID까지 이어지는 경로와 실물 측정 결과는 아직 없다.
 
-### P0 완료 · 수령 전 다음 작업은 P1
+### P0·P1 호스트 검증 완료 · 수령 전 다음 작업은 P2
 
 - **P0 완료** · [보드](../firmware/main/main.cpp)와 [웹](../simulator/bridge.cpp)이 [공통 제어기](../firmware/components/input_controller/controller.hpp)의 `nextTestKey`를 사용한다. 여섯 번째 키의 해제 리포트 전송 직후 잠그고, 취소하거나 중단된 시험을 다시 활성화하면 첫 키부터 시작한다. [기본판 회귀 시험](../firmware/tests/base.cpp)은 가상 출력으로 검증했다. 실제 iPhone의 키 해제와 LCD 표시는 대기 중이다.
-- **P1 제안 · 밴드 수신과 입력 잠금을 함께 시험한다.** 기존 [BandLink](../firmware/components/neural_band/link.hpp)와 [Stream](../firmware/components/neural_band/stream.hpp)을 이용해 보드 수신부에 필요한 세션별 큐와 종료 처리를 호스트에서 검증한다. 신뢰 미확인·구독 거부·이전 세션·큐 초과 시 새 입력이 없고 재연결 후에도 잠겨 있어야 한다. 가상 입력은 실제 무선 출력과 분리한다.
+- **P1 완료** · [가상 밴드 수신과 잠금](band.md#제스처-수신과-입력-잠금)을 [InputSession](../firmware/components/input_controller/band_session.hpp)으로 연결했다. 신뢰 미확인·구독 거절·손상 프레임·큐 초과 시 새 입력이 없고 재연결 후에도 잠긴다. 이전 세션의 지연된 호출은 현재 연결을 끊거나 입력을 만들 수 없다. 실물 BLE 수신부와 무선 출력은 연결하지 않았다.
 - **P2 제안 · 한영 오입력 시험을 확장한다.** [교차 시험](../research/cross-language.md)의 합성 720건을 입력 제어기까지 재생한다. 분류기 수락과 초안 변경, 가상 키 출력을 따로 집계한다. 언어 전환 전의 늦은 결과는 폐기하고 사용자 확정과 입력기 확인 전에는 본문을 보내지 않는다.
 
 **수령 후 순서**는 [기본판과 iPhone 숫자 시험](device-checks.md#sticks3와-iphone만-있을-때) → 밴드 채널 진단 → 인증·구독 구현 및 무출력 수신 확인 → 동시 연결에서 수동 활성화한 제스처 한 개 → 사용자별 재착용 필기·지연·전력 평가다. 등록이나 기존 페어링 변경을 요구하면 중단한다.
 
 ### 작업 기준과 재현
 
-- P0 작업 시작 기준은 `main`의 `a6b7dd1`이다. 새 대화에서는 `git log -3 --oneline`과 `git status --short -uall`, `git diff`, `git diff --cached`로 다시 확인한다.
+- P0는 `9b274c8`로 `origin/main`에 푸시했다. P1은 이 커밋에서 시작했다. 새 대화에서는 `git log -3 --oneline`과 `git status --short -uall`, `git diff`, `git diff --cached`로 다시 확인한다.
+
+#### P1 · 2026-12-27
+
+- `./scripts/test.sh`에서 C++ 검사와 Python 70개가 통과했다. [밴드 회귀 시험](../firmware/tests/band.cpp)과 [별도 메모리 검사](band.md#제스처-수신과-입력-잠금)에서 8개 대기 후 초과, 정상 제스처 뒤 거절·오류, 재활성화에 걸친 탭 프레임 분할 15곳, EMG 중복, 신뢰 상실 시 초안·미전송 키 폐기를 확인했다.
+- `./scripts/idf.sh build`로 기본판을 빌드했다. `./scripts/simulator.sh` 후 `node simulator/core-test.cjs`와 기존 합성 모델을 사용한 `./scripts/integration.sh --prepared`가 통과했다. 재현 환경은 [자동화 안내](automation.md)를 참고한다.
+- `node simulator/browser-test.cjs`로 오프라인 Chrome에서 구독 거절과 재연결 후 잠금을 확인했다. [터미널 재현](band.md#기기-없이-시험하기)에서도 가상 Space 한 번만 보냈고 재연결 후 `LOCKED` 상태였다. 전체 `./scripts/verify.sh`는 실행하지 않았다.
+- `./scripts/soak.sh`에서 가상 시간 제스처 10시간과 재연결 119회, 합계 3시간 이상 필기 패킷 1,382,960개를 확인했다. 실제 BLE 동시 연결, 수신 큐 적정 용량과 처리 지연은 [실물 검증 대기](device-checks.md#밴드-도착-후)다.
+
+#### P0 · 2026-12-27
+
 - `./scripts/test.sh`에서 C++ 검사와 Python 70개가 통과했다. 기본판은 숫자 1~6의 리포트 12건과 일곱 번째 무출력, B 취소, 모드 변경, 구독 상실, 30초 만료와 시계 순환, 12개 누름·해제 위치별 실패 후 재시작을 검사했다. 별도 검사도 `c++ -std=c++17 -Ifirmware/components -DMYOGLYPH_BASE -fsanitize=address,undefined firmware/tests/base.cpp -o .build/base-sanitized && .build/base-sanitized`로 통과했다.
 - `./scripts/idf.sh build`로 기본판 770,736바이트, `./scripts/firmware.sh ko`로 한국어판 1,113,792바이트 빌드를 확인했다. `./scripts/simulator.sh` 후 `node simulator/core-test.cjs`에서 한국어 키 순서와 B 취소, 가상 시간 29,999 ms에 완료 후 30,000 ms에도 6/6 표시와 잠금 유지를 확인했다.
 - `node simulator/browser-test.cjs`로 오프라인 Chrome에서 Key test 버튼 여섯 번으로 가상 휴대폰에 ‘한글’이 입력되고 자동 잠기는 것을 확인했다. 이번 P0 검증에는 전체 `./scripts/verify.sh`와 실물 시험을 포함하지 않았다.

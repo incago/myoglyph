@@ -13,6 +13,7 @@ struct BandLink {
     static constexpr uint32_t stableMs=30000, setupMs=10000;
     unsigned timeouts=0;
     bool ready() const { return stage == Stage::Streaming; }
+    void block() { stage=Stage::Blocked; battery=-1; }
     void scan() { observed=Stage::Idle; ++epoch; stage=Stage::Scanning; battery=-1; }
     bool found() {
         if (stage != Stage::Scanning) return false;
@@ -29,7 +30,8 @@ struct BandLink {
     }
     bool authenticated(uint32_t session, bool verified) {
         if (session!=epoch || stage!=Stage::Authenticating) return false;
-        stage=verified ? Stage::Subscribing : Stage::Blocked;
+        if(verified) stage=Stage::Subscribing;
+        else block();
         return verified;
     }
     bool subscribed(uint32_t session,uint32_t now) {

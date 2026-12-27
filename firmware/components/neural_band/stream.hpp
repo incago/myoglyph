@@ -29,17 +29,15 @@ class Stream {
     DataX datax;
     Format format{};
     uint32_t session=0, started=0;
-    bool active=false, batteryPending=false, batteryRequested=false;
+    bool active=false, batteryPending=false, batteryRequested=false, discardInput=false;
     struct Previous { bool set; Stamp stamp; };
     Previous previous[4]{};
     struct Tap { bool seen, derived; uint32_t at; };
     Tap taps[names.size()]{};
 
     bool fail() {
-        active=false;
-        datax.reset();
-        link.stage=Stage::Blocked;
-        link.battery=-1;
+        close();
+        link.block();
         return false;
     }
     bool skip() { ++stats.ignored; return true; }
@@ -53,6 +51,7 @@ class Stream {
             if(i==3 && s.seq!=prev.stamp.seq+1) ++stats.emgGaps;
         }
         prev={true,s};
+        if(discardInput) { ++stats.ignored; return false; }
         return true;
     }
     bool button(const Fields &f,Stamp stamp,uint32_t at) {
@@ -164,12 +163,19 @@ class Stream {
 public:
     Counters stats;
     Stream(BandLink &b,Listener &l):link(b),listener(l) {}
+    // Still validate the frame and advance sequence numbers. Control messages
+    // (including a rejection) must take effect across an input reset.
+    void discardPartialInput() { discardInput=datax.partial(); }
+    void close() {
+        active=discardInput=false;
+        datax.reset();
+    }
     // The authenticated transport sends these requests after link setup.
     // Only supply a Format after a separate raw EMG negotiation.
     Bytes begin(uint32_t id,uint32_t now,Format verified={}) {
         if(id!=link.epoch || link.stage!=Stage::Subscribing || (active && session==id)) return {};
         session=id; started=now; format=verified;
-        active=true; batteryPending=batteryRequested=false;
+        active=true; batteryPending=batteryRequested=discardInput=false;
         datax.reset();
         stats={};
         for(auto &p:previous) p={};
@@ -190,8 +196,7 @@ public:
     bool poll(uint32_t id,uint32_t now) {
         if(!current(id)) return false;
         if(datax.expired(now) || (!link.ready() && now-started>=3000)) {
-            active=false;
-            datax.reset();
+            close();
             link.lost(now);
             return false;
         }
@@ -200,7 +205,9 @@ public:
     bool receive(uint32_t id,Bytes bytes,uint32_t now) {
         if(!poll(id,now)) return false;
         bool ok=datax.feed(bytes,now,[&](uint16_t channel,uint32_t kind,Bytes payload,uint32_t at) {
-            return current(id) && dispatch(channel,kind,payload,at);
+            const bool accepted=current(id) && dispatch(channel,kind,payload,at);
+            discardInput=false;
+            return accepted;
         });
         return ok || fail();
     }

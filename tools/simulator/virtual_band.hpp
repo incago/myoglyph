@@ -1,7 +1,6 @@
 #pragma once
 // Host and browser fixtures only. No radio or real HID sink is linked here.
-#include "input_controller/controller.hpp"
-#include "neural_band/stream.hpp"
+#include "input_controller/band_session.hpp"
 #include "trial.hpp"
 
 namespace bridge {
@@ -15,9 +14,6 @@ class VirtualBand final : public band::Listener {
     uint64_t firstBatch=0;
     static constexpr Format format{2048,8,16,16,0};
 
-    void gesture(Gesture g,band::Stamp,uint32_t arrival) override {
-        ctl.event(ctl.band.epoch,size_t(g),arrival,now);
-    }
     void emg(const Packet &p) override {
         if(continuous) { continuous->emg(p); return; }
         window.push(p);
@@ -48,8 +44,8 @@ class VirtualBand final : public band::Listener {
                stream.receive(id,{b.data+2,b.size-2},now);
     }
 public:
-    band::Stream stream;
-    explicit VirtualBand(Controller &c,band::Listener *listener=nullptr):ctl(c),continuous(listener),stream(c.band,*this) {}
+    band::InputSession stream;
+    explicit VirtualBand(Controller &c,band::Listener *listener=nullptr):ctl(c),continuous(listener),stream(c,*this) {}
     bool connect(uint32_t ms,bool accept=true) {
         ctl.disable();
         now=ms;
@@ -72,7 +68,7 @@ public:
         f.number(24); f.number(fingers[i]); f.number(32); f.number(actions[i]);
         if(i==size_t(Gesture::Hold)) { f.number(40); f.number(3); }
         auto before=ctl.sent;
-        return deliver(f.bytes(),age) && ctl.sent!=before;
+        return deliver(f.bytes(),age) && stream.pump(ctl.band.epoch,now) && ctl.sent!=before;
     }
     bool packet(const Packet &p,uint32_t ms) {
         if(!continuous || !ctl.band.ready()) return false;
